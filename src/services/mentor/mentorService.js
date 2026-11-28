@@ -4,12 +4,17 @@ import {
   EXPIRED_MENTORSHIPS,
 } from '../../mocks/mentor/mentorshipsData';
 
-const USE_MOCK = true;
+const USE_MOCK = false;
 const API_URL = 'https://fluffy-meme-q764p6rwqw4jcq9v-8085.app.github.dev';
 
 let mockStore = [...MENTORS];
 let mockChangeRequests = [...CHANGE_REQUESTS];
 let mockExpiredMentorships = [...EXPIRED_MENTORSHIPS];
+
+const DEFAULT_HEADERS = {
+  'Accept': 'application/json',
+  'Content-Type': 'application/json',
+};
 
 function formatInitials(name = '') {
   return name
@@ -47,11 +52,12 @@ function mapMentorFromApi(dto) {
 function mapChangeRequestFromApi(dto) {
   return {
     id: String(dto.id),
-    menteeName: dto.mentoradoNome || dto.menteeName || 'Mentorado',
-    currentMentorName: dto.mentorAtualNome || dto.currentMentorName || 'Mentor Atual',
-    reason: dto.justificativa || dto.motivo || dto.reason || 'Sem justificativa informada.',
-    createdAt: dto.dataSolicitacao || dto.createdAt || '',
-    status: dto.status || 'PENDENTE',
+    menteeName: dto.solicitanteNome || dto.mentoradoNome || 'Mentorado',
+    currentMentorName: dto.mentorAtualNome || 'Mentor Atual',
+    reason: dto.justificativa || 'Sem justificativa informada.',
+    createdAt: dto.criadaEmOrigem || dto.criadoEm || '',
+    status: dto.statusAdmin || dto.status || 'PENDENTE',
+    decisionReason: dto.motivoDecisao || '',
   };
 }
 
@@ -64,7 +70,10 @@ export const mentorService = {
       });
     }
 
-    const response = await fetch(`${API_URL}/admin/mentors`);
+    const response = await fetch(`${API_URL}/admin/mentors`, {
+      method: 'GET',
+      headers: DEFAULT_HEADERS,
+    });
     if (!response.ok) {
       const errorText = await response.text();
       throw new Error(`Erro ao buscar mentores: ${errorText}`);
@@ -84,7 +93,7 @@ export const mentorService = {
 
     const response = await fetch(`${API_URL}/admin/mentors/${id}/approve`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: DEFAULT_HEADERS,
       body: JSON.stringify({
         aprovado: true,
         motivo: motivo || null,
@@ -115,7 +124,7 @@ export const mentorService = {
 
     const response = await fetch(`${API_URL}/admin/mentors/${id}/approve`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: DEFAULT_HEADERS,
       body: JSON.stringify({
         aprovado: false,
         motivo: motivo || 'Reprovado pelo administrador',
@@ -137,7 +146,10 @@ export const mentorService = {
       });
     }
 
-    const response = await fetch(`${API_URL}/admin/mentorships/change-requests`);
+    const response = await fetch(`${API_URL}/admin/mentorships/change-requests`, {
+      method: 'GET',
+      headers: DEFAULT_HEADERS,
+    });
     if (!response.ok) {
       const errorText = await response.text();
       throw new Error(`Erro ao buscar solicitações de troca: ${errorText}`);
@@ -157,7 +169,7 @@ export const mentorService = {
       `${API_URL}/admin/mentorships/change-requests/${id}/approve`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: DEFAULT_HEADERS,
         body: JSON.stringify({
           aprovado,
           motivo: motivo || null,
@@ -180,7 +192,10 @@ export const mentorService = {
       });
     }
 
-    const response = await fetch(`${API_URL}/admin/mentorships/expired`);
+    const response = await fetch(`${API_URL}/admin/mentorships/expired`, {
+      method: 'GET',
+      headers: DEFAULT_HEADERS,
+    });
     if (!response.ok) return [];
     return response.json();
   },
