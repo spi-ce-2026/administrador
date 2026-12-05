@@ -1,7 +1,6 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { EVENT_TYPES } from '../../constants/events';
-import { useTheme, useThemeControls } from '../../theme';
 
 export function NotificationItem({ item, theme, onPress, onAction }) {
   const meta = EVENT_TYPES[item.type] || EVENT_TYPES.reminder_24h;
