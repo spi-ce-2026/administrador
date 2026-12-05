@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+
 import {
   SectionList,
   Text,
@@ -15,6 +15,7 @@ import { THEMES } from '../constants/colors';
 import { groupByDay } from '../utils/dateHelpers';
 import { MOCK_NOTIFICATIONS } from '../mock/notificationsData';
 import { NotificationItem } from '../components/NotificationItem.jsx';
+import { useState, useMemo } from 'react';
 
 export function NotificationsScreen({
   forcedScheme,
