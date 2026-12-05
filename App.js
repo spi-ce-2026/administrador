@@ -2,6 +2,7 @@ import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppTabs from './src/navigation/AppTabs';
 import { ThemeProvider, useTheme } from './src/theme';
+import { NotificationsProvider } from './src/context/NotificationsContext';
 
 function Navegacao() {
   const tema = useTheme();
@@ -27,7 +28,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <Navegacao />
+        <NotificationsProvider>
+          <Navegacao />
+        </NotificationsProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -11,6 +11,7 @@ import TagsScreen from "../screens/tags/TagsScreen";
 import UsersScreen from "../screens/UsersScreen";
 import UserDetailScreen from "../screens/users/UserDetailScreen";
 import AnalyticsScreen from "../screens/analytics/AnalyticsScreen";
+import { NotificationsScreen } from '../screens/notificacao/NotificationsScreen';
 
 const Tab = createBottomTabNavigator();
 const MaisStack = createNativeStackNavigator();
@@ -52,8 +53,7 @@ function MaisNavigator() {
       />
       <MaisStack.Screen
         name="Notificacoes"
-        component={PlaceholderScreen}
-        initialParams={{ titulo: "Notificações", voltar: true }}
+        component={NotificationsScreen}
       />
       <MaisStack.Screen
         name="Configuracoes"
