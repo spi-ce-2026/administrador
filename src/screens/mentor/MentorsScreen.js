@@ -19,7 +19,7 @@ import { mentorService } from '../../services/mentor/mentorService';
 
 const MENTOR_TABS = [
   { key: 'PENDENTE', label: 'Pendentes' },
-  { key: 'APROVADO', label: 'Aprova..dos' },
+  { key: 'APROVADO', label: 'Aprovados' },
   { key: 'REPROVADO', label: 'Reprovados' },
 ];
 

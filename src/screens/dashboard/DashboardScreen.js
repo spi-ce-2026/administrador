@@ -29,7 +29,7 @@ export default function DashboardScreen({ navigation }) {
       setErro(null);
       const resposta = await buscarDashboard();
       setDados(resposta);
-    } catch (e) {
+    } catch {
       setErro('Não foi possível carregar o dashboard.');
     } finally {
       setCarregando(false);

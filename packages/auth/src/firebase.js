@@ -35,12 +35,9 @@ if (Platform.OS !== "web") {
 const app = initializeApp(firebaseConfig);
 
 // Inicializar Firebase Auth com persistência usando AsyncStorage
-let auth;
-if (Platform.OS !== "web" && typeof getReactNativePersistence === "function") {
-	auth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
-} else {
-	auth = getAuth(app);
-}
+const auth = Platform.OS === "web"
+	? getAuth(app)
+	: initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
 
 /**
 - Configura o Google Sign-In com o webClientId fornecido

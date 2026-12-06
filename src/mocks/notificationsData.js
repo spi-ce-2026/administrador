@@ -1,24 +1,7 @@
 import { hoursAgo } from '../utils/dateHelpers';
 
 export const MOCK_NOTIFICATIONS = [
-  {
-    id: '1',
-    type: 'reminder_1h',
-    title: 'Começa em 1 hora',
-    message: 'Mentoria com Ana Souza às 19h',
-    createdAt: hoursAgo(0.2),
-    read: false,
-    deepLink: '/mentorias/42/sala',
-  },
-  {
-    id: '2',
-    type: 'feedback',
-    title: 'Feedback disponível',
-    message: 'Bruno avaliou sua mentoria',
-    createdAt: hoursAgo(2),
-    read: false,
-    deepLink: '/mentorias/38/feedback',
-  },
+
   {
     id: '3',
     type: 'reminder_24h',
