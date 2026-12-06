@@ -6,6 +6,7 @@ import {
 	getReactNativePersistence,
 	signOut as firebaseSignOut,
 } from "firebase/auth";
+
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { log } from "./logger";
@@ -22,11 +23,14 @@ const firebaseConfig = {
 
 // Web Client ID do Google OAuth (necessário para Google Sign-In)
 const webClientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
-GoogleSignin.configure({
-	webClientId: webClientId,
-	offlineAccess: true,
-});
-log("GoggleSignin configured");
+if (Platform.OS !== "web") {
+	GoogleSignin.configure({
+		webClientId: webClientId,
+		offlineAccess: true,
+	});
+	log("GoggleSignin configured");
+}
+
 // Inicializar Firebase
 const app = initializeApp(firebaseConfig);
 
@@ -36,11 +40,11 @@ const auth = Platform.OS === "web"
 	: initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
 
 /**
- * Configura o Google Sign-In com o webClientId fornecido
- * @param {string} webClientId - Web Client ID do Google OAuth
+- Configura o Google Sign-In com o webClientId fornecido
+- @param {string} webClientId - Web Client ID do Google OAuth
  */
 export const configureGoogleSignIn = webClientId => {
-	if (webClientId) {
+	if (webClientId && Platform.OS !== "web") {
 		GoogleSignin.configure({
 			webClientId: webClientId,
 			offlineAccess: true,
@@ -49,15 +53,17 @@ export const configureGoogleSignIn = webClientId => {
 };
 
 /**
- * Faz logout do usuário do Firebase e do Google Sign-In
- * @returns {Promise<void>}
- * @throws {Error} Se o logout falhar
+- Faz logout do usuário do Firebase e do Google Sign-In
+- @returns {Promise<void>}
+- @throws {Error} Se o logout falhar
  */
 const signOutFirebaseAndGoogle = async () => {
 	log("firebase.js -> signOutFirebaseAndGoogle -> firebaseSignOut");
 	await firebaseSignOut(auth);
-	log("firebase.js -> signOutFirebaseAndGoogle -> GoogleSignin.signOut");
-	await GoogleSignin.signOut();
+	if (Platform.OS !== "web") {
+		log("firebase.js -> signOutFirebaseAndGoogle -> GoogleSignin.signOut");
+		await GoogleSignin.signOut();
+	}
 	log("firebase.js -> signOutFirebaseAndGoogle -> done");
 };
 
