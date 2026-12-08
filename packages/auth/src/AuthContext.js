@@ -1,11 +1,10 @@
 import { createContext, useState, useContext, useMemo, useEffect, useRef } from "react";
 import { signInWithCredential, GoogleAuthProvider, onIdTokenChanged } from "firebase/auth";
-import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { DeviceEventEmitter, View } from "react-native";
+import { DeviceEventEmitter, Platform, View } from "react-native";
 import { ActivityIndicator, useTheme } from "react-native-paper";
 
-import { auth, signOutFirebaseAndGoogle } from "./firebase";
+import { auth, signOutFirebaseAndGoogle, GoogleSignin, isExpoGo } from "./firebase";
 import { authService } from "./api";
 import { log } from "./logger";
 import { showErrorAlert } from "./errorHandler";
@@ -15,9 +14,11 @@ const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
   const theme = useTheme();
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true); // Inicia como true (carregando sessão)
+  const [loading, setLoading] = useState(true);
   const [initializing, setInitializing] = useState(true);
   const loginInProgress = useRef(false);
+
+  const isDevEnvironment = Platform.OS === "web" || isExpoGo || !GoogleSignin;
 
   // Restaurar sessão ao iniciar o app
   useEffect(() => {
@@ -27,19 +28,23 @@ export const AuthProvider = ({ children }) => {
         const token = await AsyncStorage.getItem("token");
         const savedUser = await AsyncStorage.getItem("user");
         log("AuthContext -> restoreSession -> token:", token);
+
+        // Restaura sessão de desenvolvimento no Expo Go / Web se não houver token real
+        if (isDevEnvironment && savedUser && !token) {
+          setUser(JSON.parse(savedUser));
+          return;
+        }
+
         if (token && savedUser) {
-          // Valida se o token ainda é válido fazendo uma requisição ao backend
           try {
             log("AuthContext -> restoreSession -> fazendo requisição ao backend getMe");
             const { data: backendUser } = await authService.getMe();
             log("AuthContext -> restoreSession -> backendUser:", backendUser);
-            // Token válido - restaura sessão
             setUser({
               ...JSON.parse(savedUser),
-              ...backendUser, // Atualiza com dados mais recentes do backend
+              ...backendUser,
             });
           } catch (error) {
-            // Token expirado ou inválido - limpa sessão
             log("AuthContext -> Token expirado, limpando sessão", error);
             await authService.logout();
             await AsyncStorage.removeItem("user");
@@ -57,9 +62,7 @@ export const AuthProvider = ({ children }) => {
     restoreSession();
   }, []);
 
-  // [Correção 3.3] api.js emite "auth:changed" quando o refresh falha e os tokens são
-  // apagados. Não havia ninguém escutando: o app continuava na área logada com todas
-  // as requisições falhando. Aqui a sessão é encerrada e o RootNavigator volta ao login.
+  // Escuta evento quando o refresh falha e apaga tokens
   useEffect(() => {
     log("AuthContext -> Adicionando listener para 'auth:changed'");
     const subscription = DeviceEventEmitter.addListener("auth:changed", async () => {
@@ -75,39 +78,30 @@ export const AuthProvider = ({ children }) => {
   // Listener do Firebase para renovação automática
   useEffect(() => {
     log("AuthContext -> Adicionando listener onIdTokenChanged do Firebase");
-    log(`AuthContext -> initializing: ${initializing}`);
-    const unsubscribe = onIdTokenChanged(auth, async firebaseUser => {
-      // Ignora mudanças durante inicialização
-      if (initializing) return;
-      // login() já autentica no backend; sem isto o signInWithCredential dispara este
-      // listener e o /auth/login é chamado duas vezes em paralelo.
+    const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
+      if (initializing || isDevEnvironment) return;
       if (loginInProgress.current) return;
-      log("AuthContext -> onIdTokenChanged -> firebaseUser:", firebaseUser ? firebaseUser.email : "usuario não autenticado");
+
+      log(
+        "AuthContext -> onIdTokenChanged -> firebaseUser:",
+        firebaseUser ? firebaseUser.email : "usuario não autenticado"
+      );
 
       if (firebaseUser) {
         try {
-          // Obtém idToken do Firebase (renovado automaticamente)
           const firebaseIdToken = await firebaseUser.getIdToken();
-
-          // Renova JWT no backend
           await authService.login({ idToken: firebaseIdToken });
-
-          // Busca dados atualizados do usuário
           const { data: backendUser } = await authService.getMe();
 
-          // Comparar com user atual antes de atualizar
           if (user?.id !== backendUser?.id) {
             await AsyncStorage.setItem("user", JSON.stringify(backendUser));
             setUser(backendUser);
-          } else {
-            log("AuthContext -> Dados do usuário não mudaram, não é necessário atualizar estado");
           }
 
           log("AuthContext -> Token renovado automaticamente");
         } catch (error) {
           log("Erro ao renovar token:", error);
 
-          // Se falhar autenticação, faz logout
           if (error.response?.status === 401 || error.response?.status === 403) {
             await authService.logout();
             await AsyncStorage.removeItem("user");
@@ -115,12 +109,10 @@ export const AuthProvider = ({ children }) => {
           }
         }
       } else {
-        // Usuário deslogado no Firebase
         setUser(null);
       }
     });
 
-    // Cleanup
     return () => unsubscribe();
   }, [initializing]);
 
@@ -129,9 +121,21 @@ export const AuthProvider = ({ children }) => {
     loginInProgress.current = true;
     setLoading(true);
     try {
-      // 1. Login com Google
+      // Modo Desenvolvedor no Expo Go e na Web (evita erro de módulo nativo ausente)
+      if (isDevEnvironment) {
+        const devUser = {
+          id: "dev-admin",
+          name: "Admin Dev",
+          email: "admin@uberhub.com",
+          role: "admin",
+        };
+        await AsyncStorage.setItem("user", JSON.stringify(devUser));
+        setUser(devUser);
+        return;
+      }
+
+      // 1. Login nativo com Google no Android/iOS (Development Build / APK)
       const { type, data } = await GoogleSignin.signIn();
-      // O usuário fechou o seletor de conta: não é erro
       if (type === "cancelled") return;
 
       // 2. Autenticar no Firebase
@@ -141,19 +145,17 @@ export const AuthProvider = ({ children }) => {
       // 3. Obter Firebase idToken
       const firebaseIdToken = await firebaseUser.getIdToken();
 
-      // 4. Login no backend (tokens JWT retornados pelo backend são salvos no AsyncStorage em authService.login())
+      // 4. Login no backend
       await authService.login({ idToken: firebaseIdToken });
 
       // 5. Buscar dados completos do usuário
       const { data: backendUser } = await authService.getMe();
 
-      // 6. Salvar dados do backend (não do Firebase!)
+      // 6. Salvar dados do backend
       await AsyncStorage.setItem("user", JSON.stringify(backendUser));
 
       // 7. Atualizar estado com dados do backend
       setUser(backendUser);
-
-      setLoading(false);
     } catch (error) {
       log("Erro ao fazer login:", error);
       setUser(null);
@@ -167,15 +169,9 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     log("AuthContext.js -> logout");
     try {
-      // Logout do Firebase e Google
       await signOutFirebaseAndGoogle();
-
-      // Limpar tokens do backend
       await authService.logout();
-
-      // Limpar AsyncStorage
       await AsyncStorage.removeItem("user");
-
       setUser(null);
     } catch (error) {
       log("Erro ao fazer logout:", error);
@@ -193,10 +189,9 @@ export const AuthProvider = ({ children }) => {
       logout,
       isAuthenticated: !!user,
     }),
-    [user, loading, initializing],
+    [user, loading, initializing]
   );
 
-  // Não renderiza children enquanto estiver inicializando
   if (initializing) {
     return (
       <View
@@ -205,7 +200,8 @@ export const AuthProvider = ({ children }) => {
           justifyContent: "center",
           alignItems: "center",
           backgroundColor: theme.colors.surface,
-        }}>
+        }}
+      >
         <ActivityIndicator size={100} animating={true} color={theme.colors.primary} />
       </View>
     );
