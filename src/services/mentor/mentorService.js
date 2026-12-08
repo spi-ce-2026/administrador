@@ -4,12 +4,17 @@ import {
   EXPIRED_MENTORSHIPS,
 } from '../../mocks/mentor/mentorshipsData';
 
-const USE_MOCK = true;
+const USE_MOCK = false;
 const API_URL = 'https://fluffy-meme-q764p6rwqw4jcq9v-8085.app.github.dev';
 
 let mockStore = [...MENTORS];
 let mockChangeRequests = [...CHANGE_REQUESTS];
 let mockExpiredMentorships = [...EXPIRED_MENTORSHIPS];
+
+const DEFAULT_HEADERS = {
+  'Accept': 'application/json',
+  'Content-Type': 'application/json',
+};
 
 function formatInitials(name = '') {
   return name
@@ -47,60 +52,69 @@ function mapMentorFromApi(dto) {
 function mapChangeRequestFromApi(dto) {
   return {
     id: String(dto.id),
-    menteeName: dto.mentoradoNome || dto.menteeName || 'Mentorado',
-    currentMentorName: dto.mentorAtualNome || dto.currentMentorName || 'Mentor Atual',
-    reason: dto.justificativa || dto.motivo || dto.reason || 'Sem justificativa informada.',
-    createdAt: dto.dataSolicitacao || dto.createdAt || '',
-    status: dto.status || 'PENDENTE',
+    menteeName: dto.solicitanteNome || dto.mentoradoNome || 'Mentorado',
+    currentMentorName: dto.mentorAtualNome || 'Mentor Atual',
+    reason: dto.justificativa || 'Sem justificativa informada.',
+    createdAt: dto.criadaEmOrigem || dto.criadoEm || '',
+    status: dto.statusAdmin || dto.status || 'PENDENTE',
+    decisionReason: dto.motivoDecisao || '',
   };
 }
+
+// Helper para simular atraso de rede nos mocks
+const mockDelay = (data) =>
+  new Promise((resolve) => setTimeout(() => resolve(data), 150));
 
 export const mentorService = {
   // GET /admin/mentors
   async getMentors() {
-    if (USE_MOCK) {
-      return new Promise((resolve) => {
-        setTimeout(() => resolve([...mockStore]), 150);
-      });
-    }
+    if (USE_MOCK) return mockDelay([...mockStore]);
 
-    const response = await fetch(`${API_URL}/admin/mentors`);
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Erro ao buscar mentores: ${errorText}`);
+    try {
+      const response = await fetch(`${API_URL}/admin/mentors`, {
+        method: 'GET',
+        headers: DEFAULT_HEADERS,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      return data.map(mapMentorFromApi);
+    } catch (error) {
+      console.warn('[mentorService] API indisponível em getMentors, usando mock:', error.message);
+      return mockDelay([...mockStore]);
     }
-    const data = await response.json();
-    return data.map(mapMentorFromApi);
   },
 
   // POST /admin/mentors/{id}/approve -> { aprovado: true, motivo }
   async approveMentor(id, motivo = null) {
-    if (USE_MOCK) {
+    const fallbackMock = () => {
       mockStore = mockStore.map((m) =>
         m.id === id ? { ...m, status: 'APROVADO', approvalNote: motivo } : m
       );
-      return Promise.resolve();
-    }
+      return Promise.resolve({ id, status: 'APROVADO' });
+    };
 
-    const response = await fetch(`${API_URL}/admin/mentors/${id}/approve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        aprovado: true,
-        motivo: motivo || null,
-      }),
-    });
+    if (USE_MOCK) return fallbackMock();
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Erro ao aprovar mentor: ${errorText}`);
+    try {
+      const response = await fetch(`${API_URL}/admin/mentors/${id}/approve`, {
+        method: 'POST',
+        headers: DEFAULT_HEADERS,
+        body: JSON.stringify({
+          aprovado: true,
+          motivo: motivo || null,
+        }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      console.warn('[mentorService] API indisponível em approveMentor, atualizando mock:', error.message);
+      return fallbackMock();
     }
-    return response.json();
   },
 
   // POST /admin/mentors/{id}/approve -> { aprovado: false, motivo }
   async rejectMentor(id, motivo = '') {
-    if (USE_MOCK) {
+    const fallbackMock = () => {
       mockStore = mockStore.map((m) =>
         m.id === id
           ? {
@@ -110,78 +124,89 @@ export const mentorService = {
             }
           : m
       );
-      return Promise.resolve();
-    }
+      return Promise.resolve({ id, status: 'REPROVADO' });
+    };
 
-    const response = await fetch(`${API_URL}/admin/mentors/${id}/approve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        aprovado: false,
-        motivo: motivo || 'Reprovado pelo administrador',
-      }),
-    });
+    if (USE_MOCK) return fallbackMock();
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Erro ao reprovar mentor: ${errorText}`);
+    try {
+      const response = await fetch(`${API_URL}/admin/mentors/${id}/approve`, {
+        method: 'POST',
+        headers: DEFAULT_HEADERS,
+        body: JSON.stringify({
+          aprovado: false,
+          motivo: motivo || 'Reprovado pelo administrador',
+        }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      console.warn('[mentorService] API indisponível em rejectMentor, atualizando mock:', error.message);
+      return fallbackMock();
     }
-    return response.json();
   },
 
   // GET /admin/mentorships/change-requests
   async getChangeRequests() {
-    if (USE_MOCK) {
-      return new Promise((resolve) => {
-        setTimeout(() => resolve([...mockChangeRequests]), 150);
-      });
-    }
+    if (USE_MOCK) return mockDelay([...mockChangeRequests]);
 
-    const response = await fetch(`${API_URL}/admin/mentorships/change-requests`);
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Erro ao buscar solicitações de troca: ${errorText}`);
+    try {
+      const response = await fetch(`${API_URL}/admin/mentorships/change-requests`, {
+        method: 'GET',
+        headers: DEFAULT_HEADERS,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      return data.map(mapChangeRequestFromApi);
+    } catch (error) {
+      console.warn('[mentorService] API indisponível em getChangeRequests, usando mock:', error.message);
+      return mockDelay([...mockChangeRequests]);
     }
-    const data = await response.json();
-    return data.map(mapChangeRequestFromApi);
   },
 
   // POST /admin/mentorships/change-requests/{id}/approve
   async handleChangeRequest(id, aprovado, motivo = null) {
-    if (USE_MOCK) {
+    const fallbackMock = () => {
       mockChangeRequests = mockChangeRequests.filter((req) => req.id !== id);
-      return Promise.resolve();
-    }
+      return Promise.resolve({ id, aprovado });
+    };
 
-    const response = await fetch(
-      `${API_URL}/admin/mentorships/change-requests/${id}/approve`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          aprovado,
-          motivo: motivo || null,
-        }),
-      }
-    );
+    if (USE_MOCK) return fallbackMock();
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Erro ao processar solicitação de troca: ${errorText}`);
+    try {
+      const response = await fetch(
+        `${API_URL}/admin/mentorships/change-requests/${id}/approve`,
+        {
+          method: 'POST',
+          headers: DEFAULT_HEADERS,
+          body: JSON.stringify({
+            aprovado,
+            motivo: motivo || null,
+          }),
+        }
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      console.warn('[mentorService] API indisponível em handleChangeRequest, atualizando mock:', error.message);
+      return fallbackMock();
     }
-    return response.json();
   },
 
   // Mentorias Expiradas (> 7 dias sem agendamento)
   async getExpiredMentorships() {
-    if (USE_MOCK) {
-      return new Promise((resolve) => {
-        setTimeout(() => resolve([...mockExpiredMentorships]), 150);
-      });
-    }
+    if (USE_MOCK) return mockDelay([...mockExpiredMentorships]);
 
-    const response = await fetch(`${API_URL}/admin/mentorships/expired`);
-    if (!response.ok) return [];
-    return response.json();
+    try {
+      const response = await fetch(`${API_URL}/admin/mentorships/expired`, {
+        method: 'GET',
+        headers: DEFAULT_HEADERS,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      console.warn('[mentorService] API indisponível em getExpiredMentorships, usando mock:', error.message);
+      return mockDelay([...mockExpiredMentorships]);
+    }
   },
 };

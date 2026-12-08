@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,146 +11,31 @@ import {
   Modal,
   Pressable,
   KeyboardAvoidingView,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { palette, useTheme, useThemeControls } from '../../theme';
 import ScreenHeader from '../../components/dashboard/ScreenHeader';
+import {
+  buscarTags,
+  criarTag,
+  atualizarTag,
+  removerTag,
+} from '../../services/tagService';
 
-const MOCK_TAGS = [
-  {
-    id: '1',
-    nome: 'Marketing Digital',
-    mentoresCount: 12,
-    matchesMes: 38,
-    categoria: 'Marketing',
-    descricao: 'Estratégias de aquisição e crescimento em canais online.',
-    mentores: [
-      { id: 'm1', iniciais: 'CF', nome: 'Carla Freitas' },
-      { id: 'm2', iniciais: 'JM', nome: 'Julia Melo' },
-    ],
-  },
-  {
-    id: '2',
-    nome: 'Branding',
-    mentoresCount: 5,
-    matchesMes: 14,
-    categoria: 'Marketing',
-    descricao: 'Posicionamento, identidade verbal e gestão de marca.',
-    mentores: [
-      { id: 'm3', iniciais: 'RA', nome: 'Rafael Almeida' },
-      { id: 'm4', iniciais: 'LS', nome: 'Larissa Souza' },
-    ],
-  },
-  {
-    id: '3',
-    nome: 'SEO',
-    mentoresCount: 3,
-    matchesMes: 9,
-    categoria: 'Marketing',
-    descricao: 'Otimização orgânica para mecanismos de busca.',
-    mentores: [{ id: 'm5', iniciais: 'BM', nome: 'Bruno Martins' }],
-  },
-  {
-    id: '4',
-    nome: 'Growth',
-    mentoresCount: 7,
-    matchesMes: 21,
-    categoria: 'Marketing',
-    descricao: 'Experimentação rápida focada em aquisição e retenção.',
-    mentores: [
-      { id: 'm6', iniciais: 'TP', nome: 'Thiago Pereira' },
-      { id: 'm7', iniciais: 'AC', nome: 'Amanda Costa' },
-    ],
-  },
-  {
-    id: '5',
-    nome: 'Back-end',
-    mentoresCount: 8,
-    matchesMes: 27,
-    categoria: 'Tecnologia',
-    descricao: 'Arquitetura de APIs, bancos de dados e microsserviços.',
-    mentores: [
-      { id: 'm8', iniciais: 'GS', nome: 'Gabriel Silva' },
-      { id: 'm9', iniciais: 'LC', nome: 'Lucas Carvalho' },
-    ],
-  },
-  {
-    id: '6',
-    nome: 'Mobile',
-    mentoresCount: 4,
-    matchesMes: 11,
-    categoria: 'Tecnologia',
-    descricao: 'Desenvolvimento de aplicativos nativos e multiplataforma.',
-    mentores: [{ id: 'm10', iniciais: 'MR', nome: 'Mariana Rocha' }],
-  },
-  {
-    id: '7',
-    nome: 'UX/UI',
-    mentoresCount: 0,
-    matchesMes: 0,
-    categoria: 'Tecnologia',
-    descricao: 'Pesquisa com usuários, prototipação e design de interfaces.',
-    mentores: [],
-  },
-  {
-    id: '8',
-    nome: 'Dados',
-    mentoresCount: 6,
-    matchesMes: 19,
-    categoria: 'Tecnologia',
-    descricao: 'Análise de dados, BI e engenharia de pipelines.',
-    mentores: [
-      { id: 'm11', iniciais: 'FN', nome: 'Fernanda Nogueira' },
-      { id: 'm12', iniciais: 'PH', nome: 'Pedro Henrique' },
-    ],
-  },
-  {
-    id: '9',
-    nome: 'Finanças',
-    mentoresCount: 9,
-    matchesMes: 24,
-    categoria: 'Negócios',
-    descricao: 'Planejamento financeiro, valuation e fluxo de caixa.',
-    mentores: [
-      { id: 'm13', iniciais: 'RL', nome: 'Renata Lima' },
-      { id: 'm14', iniciais: 'DM', nome: 'Diego Mendes' },
-    ],
-  },
-  {
-    id: '10',
-    nome: 'Vendas B2B',
-    mentoresCount: 2,
-    matchesMes: 6,
-    categoria: 'Negócios',
-    descricao: 'Prospecção outbound, negociação e fechamento corporativo.',
-    mentores: [{ id: 'm15', iniciais: 'CA', nome: 'Camila Araújo' }],
-  },
-  {
-    id: '11',
-    nome: 'Captação',
-    mentoresCount: 5,
-    matchesMes: 15,
-    categoria: 'Negócios',
-    descricao: 'Pitch, relacionamento com investidores e rodadas.',
-    mentores: [
-      { id: 'm16', iniciais: 'VR', nome: 'Vinícius Ribeiro' },
-      { id: 'm17', iniciais: 'SB', nome: 'Sofia Barros' },
-    ],
-  },
-];
-
-const CATEGORIAS_INICIAIS = ['Marketing', 'Tecnologia', 'Negócios'];
+const CATEGORIAS_INICIAIS = ['Hard Skill', 'Soft Skill', 'Marketing', 'Tecnologia', 'Negócios'];
 
 export default function TagsScreen({ navigation }) {
-  const [tags, setTags] = useState(MOCK_TAGS);
+  const [tags, setTags] = useState([]);
   const [categorias, setCategorias] = useState(CATEGORIAS_INICIAIS);
+  const [carregando, setCarregando] = useState(true);
+  const [salvando, setSalvando] = useState(false);
   const [busca, setBusca] = useState('');
 
   const [modalGavetaVisivel, setModalGavetaVisivel] = useState(false);
   const [tagEmEdicao, setTagEmEdicao] = useState(null);
   const [nomeTag, setNomeTag] = useState('');
-  const [categoriaSelecionada, setCategoriaSelecionada] = useState('Marketing');
-  const [descricaoTag, setDescricaoTag] = useState('');
+  const [categoriaSelecionada, setCategoriaSelecionada] = useState('Hard Skill');
   const [criandoCategoria, setCriandoCategoria] = useState(false);
   const [novaCategoriaTexto, setNovaCategoriaTexto] = useState('');
 
@@ -197,6 +82,28 @@ export default function TagsScreen({ navigation }) {
     botaoCancelarTexto: modoEscuro ? '#EFE6FF' : '#1E0A3C',
   };
 
+  const carregarTags = useCallback(async () => {
+    try {
+      setCarregando(true);
+      const lista = await buscarTags();
+      setTags(lista);
+
+      const categoriasDoBanco = lista.map((t) => t.categoria).filter(Boolean);
+      setCategorias((atuais) => Array.from(new Set([...atuais, ...categoriasDoBanco])));
+    } catch (error) {
+      Alert.alert(
+        'Erro de conexão',
+        error.message || 'Não foi possível buscar as tags do servidor. Verifique se o Docker e o ngrok estão ativos.'
+      );
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarTags();
+  }, [carregarTags]);
+
   const tagDetalhe = tags.find((t) => t.id === tagDetalheId) || null;
 
   const tagsFiltradas = tags.filter((tag) =>
@@ -206,8 +113,7 @@ export default function TagsScreen({ navigation }) {
   const abrirGavetaNovaTag = () => {
     setTagEmEdicao(null);
     setNomeTag('');
-    setCategoriaSelecionada(categorias[0] || 'Marketing');
-    setDescricaoTag('');
+    setCategoriaSelecionada(categorias[0] || 'Hard Skill');
     setCriandoCategoria(false);
     setNovaCategoriaTexto('');
     setModalGavetaVisivel(true);
@@ -217,7 +123,6 @@ export default function TagsScreen({ navigation }) {
     setTagEmEdicao(tag);
     setNomeTag(tag.nome);
     setCategoriaSelecionada(tag.categoria);
-    setDescricaoTag(tag.descricao || '');
     setCriandoCategoria(false);
     setNovaCategoriaTexto('');
     setModalGavetaVisivel(true);
@@ -242,7 +147,7 @@ export default function TagsScreen({ navigation }) {
     setCriandoCategoria(false);
   };
 
-  const handleSalvarTag = () => {
+  const handleSalvarTag = async () => {
     const nomeLimpo = nomeTag.trim();
     if (!nomeLimpo) {
       Alert.alert('Campo obrigatório', 'Informe o nome da tag.');
@@ -259,33 +164,33 @@ export default function TagsScreen({ navigation }) {
       return;
     }
 
-    if (tagEmEdicao) {
-      setTags(
-        tags.map((t) =>
-          t.id === tagEmEdicao.id
-            ? {
-                ...t,
-                nome: nomeLimpo,
-                categoria: categoriaSelecionada,
-                descricao: descricaoTag.trim(),
-              }
-            : t
-        )
-      );
-    } else {
-      const novaTag = {
-        id: Date.now().toString(),
+    try {
+      setSalvando(true);
+      const payload = {
         nome: nomeLimpo,
         categoria: categoriaSelecionada,
-        descricao: descricaoTag.trim(),
-        mentoresCount: 0,
-        matchesMes: 0,
-        mentores: [],
       };
-      setTags([...tags, novaTag]);
-    }
 
-    setModalGavetaVisivel(false);
+      if (tagEmEdicao) {
+        const atualizada = await atualizarTag(tagEmEdicao.id, payload);
+        setTags((atuais) =>
+          atuais.map((t) =>
+            t.id === tagEmEdicao.id
+              ? { ...t, ...atualizada }
+              : t
+          )
+        );
+      } else {
+        const criada = await criarTag(payload);
+        setTags((atuais) => [...atuais, criada]);
+      }
+
+      setModalGavetaVisivel(false);
+    } catch (error) {
+      Alert.alert('Erro', error.message || 'Não foi possível salvar a tag.');
+    } finally {
+      setSalvando(false);
+    }
   };
 
   const abrirModalRemocao = () => {
@@ -301,25 +206,34 @@ export default function TagsScreen({ navigation }) {
     setModalRemocaoVisivel(true);
   };
 
-  const confirmarRemocao = () => {
+  const confirmarRemocao = async () => {
     if (!tagDetalhe) return;
 
-    const atualizadas = tags
-      .filter((t) => t.id !== tagDetalhe.id)
-      .map((t) => {
-        if (tagSubstitutaId && t.id === tagSubstitutaId) {
-          return {
-            ...t,
-            mentoresCount: t.mentoresCount + tagDetalhe.mentoresCount,
-            matchesMes: t.matchesMes + tagDetalhe.matchesMes,
-          };
-        }
-        return t;
-      });
+    try {
+      setSalvando(true);
+      await removerTag(tagDetalhe.id);
 
-    setTags(atualizadas);
-    setModalRemocaoVisivel(false);
-    setTagDetalheId(null);
+      const atualizadas = tags
+        .filter((t) => t.id !== tagDetalhe.id)
+        .map((t) => {
+          if (tagSubstitutaId && t.id === tagSubstitutaId) {
+            return {
+              ...t,
+              mentoresCount: t.mentoresCount + tagDetalhe.mentoresCount,
+              matchesMes: t.matchesMes + tagDetalhe.matchesMes,
+            };
+          }
+          return t;
+        });
+
+      setTags(atualizadas);
+      setModalRemocaoVisivel(false);
+      setTagDetalheId(null);
+    } catch (error) {
+      Alert.alert('Erro', error.message || 'Não foi possível remover a tag.');
+    } finally {
+      setSalvando(false);
+    }
   };
 
   const outrasTagsDisponiveis = tagDetalhe
@@ -340,31 +254,16 @@ export default function TagsScreen({ navigation }) {
         <ScreenHeader
           titulo={tagDetalhe.nome}
           onVoltar={() => setTagDetalheId(null)}
-          direita={
-            <TouchableOpacity
-              onPress={() => abrirGavetaEditarTag(tagDetalhe)}
-              style={styles.botaoEditarHeader}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="pencil" size={16} color="#FFFFFF" />
-              <Text style={styles.textoEditarHeader}>Editar</Text>
-            </TouchableOpacity>
-          }
         />
 
         <ScrollView style={styles.corpo} contentContainerStyle={{ paddingBottom: 32 }}>
           <View style={styles.detalheTopoInfo}>
-            <View style={[styles.pilulaDestaque, { backgroundColor: palette.primaria || '#5000B7' }]}>
-              <Text style={styles.pilulaDestaqueTexto}>{tagDetalhe.nome}</Text>
+            <View style={[styles.pilulaDestaque, { backgroundColor: cores.chipFundo }]}>
+              <Text style={[styles.pilulaDestaqueTexto, { color: cores.chipTexto }]}>
+                Categoria: {tagDetalhe.categoria}
+              </Text>
             </View>
-            <Text style={[styles.categoriaSubtitulo, { color: cores.textoSecundario }]}>
-              Categoria: {tagDetalhe.categoria}
-            </Text>
           </View>
-
-          <Text style={[styles.detalheDescricao, { color: cores.titulo }]}>
-            {tagDetalhe.descricao || 'Nenhuma descrição informada para esta tag.'}
-          </Text>
 
           <View style={styles.metricasRow}>
             <View
@@ -474,11 +373,30 @@ export default function TagsScreen({ navigation }) {
           )}
         </ScrollView>
 
-        <View style={styles.rodapeDetalhe}>
+        <View style={[styles.rodapeDetalhe, { flexDirection: 'row', gap: 12 }]}>
           <TouchableOpacity
             style={[
               styles.botaoRemoverTag,
               {
+                flex: 1,
+                borderColor: cores.inputBordaAtiva,
+                backgroundColor: cores.chipFundo,
+              },
+            ]}
+            onPress={() => abrirGavetaEditarTag(tagDetalhe)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="pencil-outline" size={18} color={cores.chipTexto} />
+            <Text style={[styles.textoBotaoRemover, { color: cores.chipTexto }]}>
+              Editar tag
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.botaoRemoverTag,
+              {
+                flex: 1,
                 borderColor: cores.alertaBorda,
                 backgroundColor: modoEscuro ? 'rgba(163, 45, 45, 0.14)' : '#FFF8F8',
               },
@@ -505,7 +423,7 @@ export default function TagsScreen({ navigation }) {
         visible={modalGavetaVisivel}
         transparent
         animationType="slide"
-        onRequestClose={() => setModalGavetaVisivel(false)}
+        onRequestClose={() => !salvando && setModalGavetaVisivel(false)}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -513,7 +431,7 @@ export default function TagsScreen({ navigation }) {
         >
           <Pressable
             style={styles.modalBackdrop}
-            onPress={() => setModalGavetaVisivel(false)}
+            onPress={() => !salvando && setModalGavetaVisivel(false)}
           />
 
           <View style={[styles.gavetaContainer, { backgroundColor: cores.gavetaFundo }]}>
@@ -610,26 +528,6 @@ export default function TagsScreen({ navigation }) {
               )}
             </View>
 
-            <Text style={[styles.labelCampo, { color: cores.categoriaTitulo }]}>
-              DESCRIÇÃO (OPCIONAL)
-            </Text>
-            <TextInput
-              style={[
-                styles.inputGaveta,
-                {
-                  backgroundColor: cores.inputFundo,
-                  borderColor: cores.inputBorda,
-                  color: cores.buscaTexto,
-                },
-              ]}
-              placeholder="Estratégias de aquisição online..."
-              placeholderTextColor={
-                modoEscuro ? 'rgba(167, 123, 255, 0.45)' : 'rgba(30, 10, 60, 0.35)'
-              }
-              value={descricaoTag}
-              onChangeText={setDescricaoTag}
-            />
-
             <View style={styles.previaContainer}>
               <Text style={[styles.previaLabel, { color: cores.previaTexto }]}>Prévia:</Text>
               <View style={[styles.previaChip, { backgroundColor: cores.chipFundo }]}>
@@ -640,13 +538,18 @@ export default function TagsScreen({ navigation }) {
             </View>
 
             <TouchableOpacity
-              style={styles.botaoSalvarTag}
+              style={[styles.botaoSalvarTag, salvando && { opacity: 0.7 }]}
               onPress={handleSalvarTag}
+              disabled={salvando}
               activeOpacity={0.85}
             >
-              <Text style={styles.textoBotaoSalvar}>
-                {tagEmEdicao ? 'Salvar alterações' : 'Salvar tag'}
-              </Text>
+              {salvando ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.textoBotaoSalvar}>
+                  {tagEmEdicao ? 'Salvar alterações' : 'Salvar tag'}
+                </Text>
+              )}
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
@@ -663,12 +566,12 @@ export default function TagsScreen({ navigation }) {
         visible={modalRemocaoVisivel}
         transparent
         animationType="fade"
-        onRequestClose={() => setModalRemocaoVisivel(false)}
+        onRequestClose={() => !salvando && setModalRemocaoVisivel(false)}
       >
         <View style={styles.modalCentralOverlay}>
           <Pressable
             style={styles.modalBackdrop}
-            onPress={() => setModalRemocaoVisivel(false)}
+            onPress={() => !salvando && setModalRemocaoVisivel(false)}
           />
 
           <View style={[styles.dialogRemocao, { backgroundColor: cores.gavetaFundo }]}>
@@ -779,6 +682,7 @@ export default function TagsScreen({ navigation }) {
                   { backgroundColor: cores.botaoCancelarFundo },
                 ]}
                 onPress={() => setModalRemocaoVisivel(false)}
+                disabled={salvando}
                 activeOpacity={0.8}
               >
                 <Text
@@ -792,13 +696,22 @@ export default function TagsScreen({ navigation }) {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.dialogBotao, { backgroundColor: '#A32D2D' }]}
+                style={[
+                  styles.dialogBotao,
+                  { backgroundColor: '#A32D2D' },
+                  salvando && { opacity: 0.7 },
+                ]}
                 onPress={confirmarRemocao}
+                disabled={salvando}
                 activeOpacity={0.85}
               >
-                <Text style={[styles.dialogBotaoTexto, { color: '#FFFFFF' }]}>
-                  Remover
-                </Text>
+                {salvando ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={[styles.dialogBotaoTexto, { color: '#FFFFFF' }]}>
+                    Remover
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -843,86 +756,95 @@ export default function TagsScreen({ navigation }) {
           )}
         </View>
 
-        <ScrollView style={styles.conteudo} contentContainerStyle={{ paddingBottom: 100 }}>
-          {categorias.map((categoria) => {
-            const tagsDaCategoria = tagsFiltradas.filter((t) => t.categoria === categoria);
+        {carregando ? (
+          <View style={styles.carregandoBox}>
+            <ActivityIndicator size="large" color={palette.primaria || '#5000B7'} />
+            <Text style={[styles.carregandoTexto, { color: cores.textoSecundario }]}>
+              Carregando tags...
+            </Text>
+          </View>
+        ) : (
+          <ScrollView style={styles.conteudo} contentContainerStyle={{ paddingBottom: 100 }}>
+            {categorias.map((categoria) => {
+              const tagsDaCategoria = tagsFiltradas.filter((t) => t.categoria === categoria);
 
-            if (tagsDaCategoria.length === 0) return null;
+              if (tagsDaCategoria.length === 0) return null;
 
-            return (
-              <View key={categoria} style={styles.secaoCategoria}>
-                <Text style={[styles.categoriaTitulo, { color: cores.categoriaTitulo }]}>
-                  {categoria.toUpperCase()}
-                </Text>
+              return (
+                <View key={categoria} style={styles.secaoCategoria}>
+                  <Text style={[styles.categoriaTitulo, { color: cores.categoriaTitulo }]}>
+                    {categoria.toUpperCase()}
+                  </Text>
 
-                <View style={styles.chipsWrapper}>
-                  {tagsDaCategoria.map((tag) => {
-                    const semUso = tag.mentoresCount === 0;
+                  <View style={styles.chipsWrapper}>
+                    {tagsDaCategoria.map((tag) => {
+                      const semUso = tag.mentoresCount === 0;
 
-                    return (
-                      <TouchableOpacity
-                        key={tag.id}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: semUso ? cores.chipSemUsoFundo : cores.chipFundo,
-                            opacity: modoEscuro && semUso ? 0.65 : 1,
-                          },
-                        ]}
-                        onPress={() => setTagDetalheId(tag.id)}
-                        onLongPress={() => abrirGavetaEditarTag(tag)}
-                        delayLongPress={350}
-                        activeOpacity={0.75}
-                      >
-                        <Text
+                      return (
+                        <TouchableOpacity
+                          key={tag.id}
                           style={[
-                            styles.chipTexto,
-                            { color: semUso ? cores.chipSemUsoTexto : cores.chipTexto },
-                          ]}
-                        >
-                          {tag.nome}
-                        </Text>
-
-                        <View
-                          style={[
-                            styles.contadorBadge,
+                            styles.chip,
                             {
-                              backgroundColor: semUso
-                                ? cores.badgeSemUsoFundo
-                                : cores.badgeFundo,
+                              backgroundColor: semUso ? cores.chipSemUsoFundo : cores.chipFundo,
+                              opacity: modoEscuro && semUso ? 0.65 : 1,
                             },
                           ]}
+                          onPress={() => setTagDetalheId(tag.id)}
+                          onLongPress={() => abrirGavetaEditarTag(tag)}
+                          delayLongPress={350}
+                          activeOpacity={0.75}
                         >
                           <Text
                             style={[
-                              styles.contadorTexto,
+                              styles.chipTexto,
+                              { color: semUso ? cores.chipSemUsoTexto : cores.chipTexto },
+                            ]}
+                          >
+                            {tag.nome}
+                          </Text>
+
+                          <View
+                            style={[
+                              styles.contadorBadge,
                               {
-                                color: semUso ? cores.badgeSemUsoTexto : cores.badgeTexto,
+                                backgroundColor: semUso
+                                  ? cores.badgeSemUsoFundo
+                                  : cores.badgeFundo,
                               },
                             ]}
                           >
-                            {tag.mentoresCount}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
+                            <Text
+                              style={[
+                                styles.contadorTexto,
+                                {
+                                  color: semUso ? cores.badgeSemUsoTexto : cores.badgeTexto,
+                                },
+                              ]}
+                            >
+                              {tag.mentoresCount}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
-              </View>
-            );
-          })}
+              );
+            })}
 
-          <View style={styles.rodape}>
-            <Text
-              style={[
-                styles.textoRodape,
-                { color: cores.rodapeTexto, opacity: 0.6 },
-              ]}
-            >
-              Toque para ver detalhes ou segure para editar
-            </Text>
-          </View>
-        </ScrollView>
+            <View style={styles.rodape}>
+              <Text
+                style={[
+                  styles.textoRodape,
+                  { color: cores.rodapeTexto, opacity: 0.6 },
+                ]}
+              >
+                Toque para ver detalhes ou segure para editar
+              </Text>
+            </View>
+          </ScrollView>
+        )}
       </View>
 
       <Pressable
@@ -948,6 +870,15 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingTop: 18,
     paddingHorizontal: 20,
+  },
+  carregandoBox: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+  },
+  carregandoTexto: {
+    fontSize: 14,
   },
   buscaContainer: {
     flexDirection: 'row',
@@ -1036,22 +967,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
-  botaoEditarHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-  },
-  textoEditarHeader: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
   detalheTopoInfo: {
     alignItems: 'flex-start',
-    gap: 10,
-    marginBottom: 14,
+    marginBottom: 22,
   },
   pilulaDestaque: {
     paddingVertical: 8,
@@ -1059,17 +977,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   pilulaDestaqueTexto: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  categoriaSubtitulo: {
     fontSize: 14,
-  },
-  detalheDescricao: {
-    fontSize: 15,
-    lineHeight: 22,
-    marginBottom: 22,
+    fontWeight: '600',
   },
   metricasRow: {
     flexDirection: 'row',

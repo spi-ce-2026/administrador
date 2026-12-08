@@ -7,9 +7,10 @@ import {
   TouchableOpacity,
   StatusBar,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNotifications } from '../../context/NotificationsContext';
+
 import { useTheme } from '../../theme';
 import MentorCard from '../../components/mentor/MentorCard';
 import ChangeRequestCard from '../../components/mentor/ChangeRequestCard';
@@ -27,12 +28,13 @@ const MENTORSHIP_TABS = [
   { key: 'EXPIRADAS', label: 'Expiradas' },
 ];
 
-export default function MentorsScreen({ route }) {
+export default function MentorsScreen() {
   const theme = useTheme();
   const [mentors, setMentors] = useState([]);
   const [changeRequests, setChangeRequests] = useState([]);
   const [expiredMentorships, setExpiredMentorships] = useState([]);
-  const { addNotification } = useNotifications();
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState(null);
 
   // Menu principal: 'MENTORES' | 'MENTORIAS'
   const [mainSection, setMainSection] = useState('MENTORES');
@@ -43,29 +45,43 @@ export default function MentorsScreen({ route }) {
     loadAllData();
   }, []);
 
-  // Sincroniza a seção e a aba quando o usuário vem de uma notificação
-  useEffect(() => {
-    if (route?.params?.section) {
-      setMainSection(route.params.section);
-    }
-    if (route?.params?.tab) {
-      setActiveTab(route.params.tab);
-    }
-  }, [route?.params?.section, route?.params?.tab]);
-
   async function loadAllData() {
-    try {
-      const [mentorsData, requestsData, expiredData] = await Promise.all([
-        mentorService.getMentors(),
-        mentorService.getChangeRequests(),
-        mentorService.getExpiredMentorships(),
-      ]);
-      setMentors(mentorsData);
-      setChangeRequests(requestsData);
-      setExpiredMentorships(expiredData);
-    } catch {
-      Alert.alert('Erro', 'Não foi possível carregar os dados de mentorias.');
+    setLoading(true);
+    setErrorMessage(null);
+
+    const [mentorsRes, requestsRes, expiredRes] = await Promise.allSettled([
+      mentorService.getMentors(),
+      mentorService.getChangeRequests(),
+      mentorService.getExpiredMentorships(),
+    ]);
+
+    const errors = [];
+
+    if (mentorsRes.status === 'fulfilled') {
+      setMentors(mentorsRes.value);
+    } else {
+      console.error('Erro ao buscar mentores:', mentorsRes.reason);
+      errors.push(`Mentores: ${mentorsRes.reason?.message || mentorsRes.reason}`);
     }
+
+    if (requestsRes.status === 'fulfilled') {
+      setChangeRequests(
+        requestsRes.value.filter((req) => req.status === 'PENDENTE')
+      );
+    } else {
+      console.error('Erro ao buscar solicitações de troca:', requestsRes.reason);
+      errors.push(`Trocas: ${requestsRes.reason?.message || requestsRes.reason}`);
+    }
+
+    if (expiredRes.status === 'fulfilled') {
+      setExpiredMentorships(expiredRes.value);
+    }
+
+    if (errors.length > 0) {
+      setErrorMessage(errors.join('\n'));
+    }
+
+    setLoading(false);
   }
 
   function handleSelectSection(section) {
@@ -79,26 +95,18 @@ export default function MentorsScreen({ route }) {
 
   async function handleApproveMentor(id, motivo) {
     try {
-      const mentorAprovado = mentors.find((m) => m.id === id);
       await mentorService.approveMentor(id, motivo);
       setMentors((prev) =>
         prev.map((m) => (m.id === id ? { ...m, status: 'APROVADO' } : m))
       );
-      addNotification({
-        type: 'mentor_approved',
-        title: 'Mentor aprovado',
-        message: `${mentorAprovado?.name || 'O mentor'} foi aprovado na plataforma.`,
-        deepLink: '/mentores',
-        target: { section: 'MENTORES', tab: 'APROVADO' },
-      });
-    } catch {
+    } catch (error) {
+      setErrorMessage(`Erro ao aprovar mentor: ${error.message}`);
       Alert.alert('Erro', 'Não foi possível aprovar o mentor.');
     }
   }
 
   async function handleRejectMentor(id, motivo) {
     try {
-      const mentorReprovado = mentors.find((m) => m.id === id);
       await mentorService.rejectMentor(id, motivo);
       setMentors((prev) =>
         prev.map((m) =>
@@ -111,52 +119,32 @@ export default function MentorsScreen({ route }) {
             : m
         )
       );
-      addNotification({
-        type: 'mentor_rejected',
-        title: 'Mentor reprovado',
-        message: `${mentorReprovado?.name || 'O mentor'} foi reprovado.${motivo ? ` Motivo: ${motivo}` : ''}`,
-        deepLink: '/mentores',
-        target: { section: 'MENTORES', tab: 'REPROVADO' },
-      });
-    } catch {
+    } catch (error) {
+      setErrorMessage(`Erro ao reprovar mentor: ${error.message}`);
       Alert.alert('Erro', 'Não foi possível reprovar o mentor.');
     }
   }
 
   async function handleApproveChangeRequest(id, motivo) {
     try {
-      const trocaAprovada = changeRequests.find((req) => req.id === id);
       await mentorService.handleChangeRequest(id, true, motivo);
       setChangeRequests((prev) => prev.filter((req) => req.id !== id));
-      addNotification({
-        type: 'change_approved',
-        title: 'Troca de mentor aprovada',
-        message: `Solicitação de ${trocaAprovada?.menteeName || 'mentorado'} foi aprovada.`,
-        deepLink: '/mentores',
-        target: { section: 'MENTORIAS', tab: 'TROCAS' },
-      });
       Alert.alert(
         'Solicitação Aprovada',
         'O sistema iniciou um novo matchmaking para o mentorado.'
       );
-    } catch {
+    } catch (error) {
+      setErrorMessage(`Erro ao aprovar troca: ${error.message}`);
       Alert.alert('Erro', 'Não foi possível aprovar a solicitação de troca.');
     }
   }
 
   async function handleRejectChangeRequest(id, motivo) {
     try {
-      const trocaReprovada = changeRequests.find((req) => req.id === id);
       await mentorService.handleChangeRequest(id, false, motivo);
       setChangeRequests((prev) => prev.filter((req) => req.id !== id));
-      addNotification({
-        type: 'change_rejected',
-        title: 'Troca de mentor reprovada',
-        message: `Solicitação de ${trocaReprovada?.menteeName || 'mentorado'} foi reprovada.`,
-        deepLink: '/mentores',
-        target: { section: 'MENTORIAS', tab: 'TROCAS' },
-      });
-    } catch {
+    } catch (error) {
+      setErrorMessage(`Erro ao reprovar troca: ${error.message}`);
       Alert.alert('Erro', 'Não foi possível reprovar a solicitação de troca.');
     }
   }
@@ -287,72 +275,88 @@ export default function MentorsScreen({ route }) {
         style={[styles.mainContainer, { backgroundColor: theme.background }]}
         contentContainerStyle={styles.scrollPadding}
       >
-        {/* Conteúdo da seção MENTORES */}
-        {mainSection === 'MENTORES' &&
-          (filteredMentors.length > 0 ? (
-            filteredMentors.map((mentor) => (
-              <MentorCard
-                key={mentor.id}
-                mentor={mentor}
-                theme={theme}
-                onApprove={(motivo) => handleApproveMentor(mentor.id, motivo)}
-                onReject={(motivo) => handleRejectMentor(mentor.id, motivo)}
-              />
-            ))
-          ) : (
-            <Text style={[styles.emptyText, { color: theme.textSub }]}>
-              Nenhum mentor encontrado nesta aba.
-            </Text>
-          ))}
+        {errorMessage && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorTitle}>Falha ao conectar com a API:</Text>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={loadAllData}>
+              <Text style={styles.retryButtonText}>Tentar novamente</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
-        {/* Conteúdo da seção MENTORIAS -> Solicitações de Troca */}
-        {mainSection === 'MENTORIAS' &&
-          activeTab === 'TROCAS' &&
-          (changeRequests.length > 0 ? (
-            changeRequests.map((req) => (
-              <ChangeRequestCard
-                key={req.id}
-                request={req}
-                theme={theme}
-                onApprove={(motivo) => handleApproveChangeRequest(req.id, motivo)}
-                onReject={(motivo) => handleRejectChangeRequest(req.id, motivo)}
-              />
-            ))
-          ) : (
-            <Text style={[styles.emptyText, { color: theme.textSub }]}>
-              Nenhuma solicitação de troca pendente.
-            </Text>
-          ))}
+        {loading ? (
+          <ActivityIndicator size="large" color="#B388FF" style={{ marginTop: 40 }} />
+        ) : (
+          <>
+            {/* Conteúdo da seção MENTORES */}
+            {mainSection === 'MENTORES' &&
+              (filteredMentors.length > 0 ? (
+                filteredMentors.map((mentor) => (
+                  <MentorCard
+                    key={mentor.id}
+                    mentor={mentor}
+                    theme={theme}
+                    onApprove={(motivo) => handleApproveMentor(mentor.id, motivo)}
+                    onReject={(motivo) => handleRejectMentor(mentor.id, motivo)}
+                  />
+                ))
+              ) : (
+                <Text style={[styles.emptyText, { color: theme.textSub }]}>
+                  Nenhum mentor encontrado nesta aba.
+                </Text>
+              ))}
 
-        {/* Conteúdo da seção MENTORIAS -> Expiradas */}
-        {mainSection === 'MENTORIAS' &&
-          activeTab === 'EXPIRADAS' &&
-          (expiredMentorships.length > 0 ? (
-            expiredMentorships.map((item) => (
-              <View
-                key={item.id}
-                style={[styles.expiredCard, { backgroundColor: theme.cardBackground }]}
-              >
-                <View style={styles.expiredHeader}>
-                  <Text style={[styles.expiredTitle, { color: theme.textMain }]}>
-                    {item.menteeName} ↔ {item.mentorName}
-                  </Text>
-                  <View style={styles.expiredBadge}>
-                    <Text style={styles.expiredBadgeText}>
-                      {item.daysWithoutSchedule} dias sem agendamento
+            {/* Conteúdo da seção MENTORIAS -> Solicitações de Troca */}
+            {mainSection === 'MENTORIAS' &&
+              activeTab === 'TROCAS' &&
+              (changeRequests.length > 0 ? (
+                changeRequests.map((req) => (
+                  <ChangeRequestCard
+                    key={req.id}
+                    request={req}
+                    theme={theme}
+                    onApprove={(motivo) => handleApproveChangeRequest(req.id, motivo)}
+                    onReject={(motivo) => handleRejectChangeRequest(req.id, motivo)}
+                  />
+                ))
+              ) : (
+                <Text style={[styles.emptyText, { color: theme.textSub }]}>
+                  Nenhuma solicitação de troca pendente.
+                </Text>
+              ))}
+
+            {/* Conteúdo da seção MENTORIAS -> Expiradas */}
+            {mainSection === 'MENTORIAS' &&
+              activeTab === 'EXPIRADAS' &&
+              (expiredMentorships.length > 0 ? (
+                expiredMentorships.map((item) => (
+                  <View
+                    key={item.id}
+                    style={[styles.expiredCard, { backgroundColor: theme.cardBackground }]}
+                  >
+                    <View style={styles.expiredHeader}>
+                      <Text style={[styles.expiredTitle, { color: theme.textMain }]}>
+                        {item.menteeName} ↔ {item.mentorName}
+                      </Text>
+                      <View style={styles.expiredBadge}>
+                        <Text style={styles.expiredBadgeText}>
+                          {item.daysWithoutSchedule} dias sem agendamento
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[styles.expiredSub, { color: theme.textSub }]}>
+                      Match realizado em: {item.createdAt}
                     </Text>
                   </View>
-                </View>
-                <Text style={[styles.expiredSub, { color: theme.textSub }]}>
-                  Match realizado em: {item.createdAt}
+                ))
+              ) : (
+                <Text style={[styles.emptyText, { color: theme.textSub }]}>
+                  Nenhuma mentoria expirada no momento.
                 </Text>
-              </View>
-            ))
-          ) : (
-            <Text style={[styles.emptyText, { color: theme.textSub }]}>
-              Nenhuma mentoria expirada no momento.
-            </Text>
-          ))}
+              ))}
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -449,6 +453,37 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 40,
     fontSize: 15,
+  },
+  errorBox: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#EF9A9A',
+  },
+  errorTitle: {
+    color: '#C62828',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  errorText: {
+    color: '#B71C1C',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  retryButton: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    backgroundColor: '#C62828',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   expiredCard: {
     borderRadius: 16,
