@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Platform, TurboModuleRegistry } from "react-native";
 import { initializeApp } from "firebase/app";
 import {
 	initializeAuth,
@@ -6,9 +6,19 @@ import {
 	getReactNativePersistence,
 	signOut as firebaseSignOut,
 } from "firebase/auth";
-import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { log } from "./logger";
+
+// Detecta se o módulo nativo RNGoogleSignin está compilado no binário (false no Expo Go e Web)
+const hasNativeGoogleSignin =
+	Platform.OS !== "web" && TurboModuleRegistry.get("RNGoogleSignin") != null;
+
+const isExpoGo = Platform.OS !== "web" && !hasNativeGoogleSignin;
+
+let GoogleSignin = null;
+if (hasNativeGoogleSignin) {
+	GoogleSignin = require("@react-native-google-signin/google-signin").GoogleSignin;
+}
 
 // Configuração do Firebase
 const firebaseConfig = {
@@ -22,11 +32,14 @@ const firebaseConfig = {
 
 // Web Client ID do Google OAuth (necessário para Google Sign-In)
 const webClientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
-GoogleSignin.configure({
-	webClientId: webClientId,
-	offlineAccess: true,
-});
-log("GoggleSignin configured");
+if (GoogleSignin) {
+	GoogleSignin.configure({
+		webClientId: webClientId,
+		offlineAccess: true,
+	});
+	log("GoggleSignin configured");
+}
+
 // Inicializar Firebase
 const app = initializeApp(firebaseConfig);
 
@@ -36,11 +49,11 @@ const auth = Platform.OS === "web"
 	: initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
 
 /**
- * Configura o Google Sign-In com o webClientId fornecido
- * @param {string} webClientId - Web Client ID do Google OAuth
+- Configura o Google Sign-In com o webClientId fornecido
+- @param {string} webClientId - Web Client ID do Google OAuth
  */
 export const configureGoogleSignIn = webClientId => {
-	if (webClientId) {
+	if (webClientId && GoogleSignin) {
 		GoogleSignin.configure({
 			webClientId: webClientId,
 			offlineAccess: true,
@@ -49,17 +62,19 @@ export const configureGoogleSignIn = webClientId => {
 };
 
 /**
- * Faz logout do usuário do Firebase e do Google Sign-In
- * @returns {Promise<void>}
- * @throws {Error} Se o logout falhar
+- Faz logout do usuário do Firebase e do Google Sign-In
+- @returns {Promise<void>}
+- @throws {Error} Se o logout falhar
  */
 const signOutFirebaseAndGoogle = async () => {
 	log("firebase.js -> signOutFirebaseAndGoogle -> firebaseSignOut");
 	await firebaseSignOut(auth);
-	log("firebase.js -> signOutFirebaseAndGoogle -> GoogleSignin.signOut");
-	await GoogleSignin.signOut();
+	if (GoogleSignin) {
+		log("firebase.js -> signOutFirebaseAndGoogle -> GoogleSignin.signOut");
+		await GoogleSignin.signOut();
+	}
 	log("firebase.js -> signOutFirebaseAndGoogle -> done");
 };
 
 // Exportar funções e objetos necessários
-export { auth, signOutFirebaseAndGoogle };
+export { auth, signOutFirebaseAndGoogle, GoogleSignin, isExpoGo };

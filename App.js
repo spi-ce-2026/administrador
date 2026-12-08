@@ -1,5 +1,6 @@
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AuthProvider } from '@mentorias/auth';
 import AppTabs from './src/navigation/AppTabs';
 import { ThemeProvider, useTheme } from './src/theme';
 import { NotificationsProvider } from './src/context/NotificationsContext';
@@ -28,9 +29,11 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <NotificationsProvider>
-          <Navegacao />
-        </NotificationsProvider>
+        <AuthProvider>
+          <NotificationsProvider>
+            <Navegacao />
+          </NotificationsProvider>
+        </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
