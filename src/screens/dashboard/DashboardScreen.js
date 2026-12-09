@@ -15,6 +15,7 @@ import ProgramHealth from '../../components/dashboard/ProgramHealth';
 import LoadingSpinner from '../../components/dashboard/LoadingSpinner';
 import ErrorDisplay from '../../components/dashboard/ErrorDisplay';
 import ThemeToggleButton from '../../components/ThemeToggleButton';
+import EventosRecentes from '../../components/analytics/EventosRecentes';
 import { buscarDashboard } from '../../services/dashboardService';
 
 export default function DashboardScreen({ navigation }) {
@@ -23,10 +24,12 @@ export default function DashboardScreen({ navigation }) {
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState(null);
+  const [recarregadoEm, setRecarregadoEm] = useState(Date.now());
 
   const carregar = useCallback(async () => {
     try {
       setErro(null);
+      setRecarregadoEm(Date.now());
       const resposta = await buscarDashboard();
       setDados(resposta);
     } catch {
@@ -99,7 +102,7 @@ export default function DashboardScreen({ navigation }) {
             Mentorias realizadas no mês
           </Text>
           <Text style={[styles.cardPrincipalValor, { color: tema.numeroDestaque }]}>
-            {dados.mentoriasNoMes}
+            {dados.mentoriasNoMes ?? dados.mentoriasRealizadasNoMes ?? 0}
           </Text>
           <View style={styles.tendencia}>
             <MaterialCommunityIcons
@@ -150,6 +153,14 @@ export default function DashboardScreen({ navigation }) {
         <ProgramHealth
           analytics={dados.analytics}
           onVerAnalytics={() => navigation.navigate('Analytics')}
+        />
+
+        {/* Últimos eventos do GET /admin/logs */}
+        <EventosRecentes
+          tamanho={5}
+          recarregarEm={recarregadoEm}
+          onVerTodos={() => navigation.navigate('Analytics')}
+          style={{ marginHorizontal: 16, marginTop: 16 }}
         />
       </ScrollView>
     </View>
