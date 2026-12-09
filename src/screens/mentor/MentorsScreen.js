@@ -16,6 +16,7 @@ import MentorCard from '../../components/mentor/MentorCard';
 import ChangeRequestCard from '../../components/mentor/ChangeRequestCard';
 import ThemeToggleButton from '../../components/ThemeToggleButton';
 import { mentorService } from '../../services/mentor/mentorService';
+import { notificacoesService } from '../../services/notificacoesService';
 
 const MENTOR_TABS = [
   { key: 'PENDENTE', label: 'Pendentes' },
@@ -96,9 +97,26 @@ export default function MentorsScreen() {
   async function handleApproveMentor(id, motivo) {
     try {
       await mentorService.approveMentor(id, motivo);
+      const mentor = mentors.find((m) => m.id === id);
+      const nomePessoa = mentor?.name || mentor?.nome || 'Mentor';
+
       setMentors((prev) =>
         prev.map((m) => (m.id === id ? { ...m, status: 'APROVADO' } : m))
       );
+
+      try {
+        await notificacoesService.dispararEvento({
+          eventoUuid: `mentor-aprovado-${id}-${Date.now()}`,
+          tipoNotificacao: 'MENTOR_APROVADO',
+          usuarioDestinoUuid: mentor?.usuarioUuid || String(id),
+          dados: {
+            nomeMentor: nomePessoa,
+            motivo: motivo || '',
+          },
+        });
+      } catch (notifError) {
+        console.warn('Falha ao enviar notificação de aprovação:', notifError.message);
+      }
     } catch (error) {
       setErrorMessage(`Erro ao aprovar mentor: ${error.message}`);
       Alert.alert('Erro', 'Não foi possível aprovar o mentor.');
@@ -108,6 +126,9 @@ export default function MentorsScreen() {
   async function handleRejectMentor(id, motivo) {
     try {
       await mentorService.rejectMentor(id, motivo);
+      const mentor = mentors.find((m) => m.id === id);
+      const nomePessoa = mentor?.name || mentor?.nome || 'Mentor';
+
       setMentors((prev) =>
         prev.map((m) =>
           m.id === id
@@ -119,6 +140,20 @@ export default function MentorsScreen() {
             : m
         )
       );
+
+      try {
+        await notificacoesService.dispararEvento({
+          eventoUuid: `mentor-reprovado-${id}-${Date.now()}`,
+          tipoNotificacao: 'MENTOR_REPROVADO',
+          usuarioDestinoUuid: mentor?.usuarioUuid || String(id),
+          dados: {
+            nomeMentor: nomePessoa,
+            motivo: motivo || 'Reprovado pelo administrador',
+          },
+        });
+      } catch (notifError) {
+        console.warn('Falha ao enviar notificação de reprovação:', notifError.message);
+      }
     } catch (error) {
       setErrorMessage(`Erro ao reprovar mentor: ${error.message}`);
       Alert.alert('Erro', 'Não foi possível reprovar o mentor.');
@@ -128,7 +163,24 @@ export default function MentorsScreen() {
   async function handleApproveChangeRequest(id, motivo) {
     try {
       await mentorService.handleChangeRequest(id, true, motivo);
-      setChangeRequests((prev) => prev.filter((req) => req.id !== id));
+      const req = changeRequests.find((r) => r.id === id);
+
+      setChangeRequests((prev) => prev.filter((item) => item.id !== id));
+
+      try {
+        await notificacoesService.dispararEvento({
+          eventoUuid: `troca-aprovada-${id}-${Date.now()}`,
+          tipoNotificacao: 'TROCA_MENTOR_APROVADA',
+          usuarioDestinoUuid: req?.menteeUuid || req?.usuarioUuid || String(id),
+          dados: {
+            nomeMentorado: req?.menteeName || '',
+            motivo: motivo || '',
+          },
+        });
+      } catch (notifError) {
+        console.warn('Falha ao enviar notificação de troca aprovada:', notifError.message);
+      }
+
       Alert.alert(
         'Solicitação Aprovada',
         'O sistema iniciou um novo matchmaking para o mentorado.'
@@ -142,7 +194,23 @@ export default function MentorsScreen() {
   async function handleRejectChangeRequest(id, motivo) {
     try {
       await mentorService.handleChangeRequest(id, false, motivo);
-      setChangeRequests((prev) => prev.filter((req) => req.id !== id));
+      const req = changeRequests.find((r) => r.id === id);
+
+      setChangeRequests((prev) => prev.filter((item) => item.id !== id));
+
+      try {
+        await notificacoesService.dispararEvento({
+          eventoUuid: `troca-reprovada-${id}-${Date.now()}`,
+          tipoNotificacao: 'TROCA_MENTOR_REPROVADA',
+          usuarioDestinoUuid: req?.menteeUuid || req?.usuarioUuid || String(id),
+          dados: {
+            nomeMentorado: req?.menteeName || '',
+            motivo: motivo || '',
+          },
+        });
+      } catch (notifError) {
+        console.warn('Falha ao enviar notificação de troca reprovada:', notifError.message);
+      }
     } catch (error) {
       setErrorMessage(`Erro ao reprovar troca: ${error.message}`);
       Alert.alert('Erro', 'Não foi possível reprovar a solicitação de troca.');

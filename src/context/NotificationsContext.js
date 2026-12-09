@@ -11,6 +11,30 @@ const MAPA_TIPOS = {
     message: 'Cadastro como mentor foi aprovado na plataforma.',
     deepLink: '/mentores',
   },
+  MENTOR_REPROVADO: {
+    type: 'expired',
+    title: 'Perfil Reprovado',
+    message: 'Solicitação de cadastro como mentor foi reprovada.',
+    deepLink: '/mentores',
+  },
+  TROCA_MENTOR_APROVADA: {
+    type: 'mentoria_atribuida',
+    title: 'Troca de Mentor Aprovada',
+    message: 'Solicitação de troca aprovada. Novo matchmaking iniciado.',
+    deepLink: '/mentorias',
+  },
+  TROCA_MENTOR_REPROVADA: {
+    type: 'expired',
+    title: 'Troca de Mentor Recusada',
+    message: 'A solicitação de troca de mentor não foi aprovada.',
+    deepLink: '/mentorias',
+  },
+  SESSAO_CONCLUIDA: {
+    type: 'feedback',
+    title: 'Sessão Concluída!',
+    message: 'Uma sessão de mentoria foi finalizada com sucesso.',
+    deepLink: '/mentorias',
+  },
   NOVA_MENTORIA_ATRIBUIDA: {
     type: 'mentoria_atribuida',
     title: 'Nova Mentoria Atribuída',
@@ -63,11 +87,28 @@ function adaptarDtoParaTela(dto) {
     deepLink: '/mentores',
   };
 
+  let mensagemFinal = config.message;
+  const dados = dto.dados || {};
+
+  if (dto.tipoNotificacao === 'MENTOR_APROVADO' && dados.nomeMentor) {
+    mensagemFinal = `O mentor ${dados.nomeMentor} foi aprovado na plataforma.`;
+  } else if (dto.tipoNotificacao === 'MENTOR_REPROVADO') {
+    const quem = dados.nomeMentor ? `O mentor ${dados.nomeMentor}` : 'O cadastro do mentor';
+    const motivo = dados.motivo ? ` Motivo: ${dados.motivo}` : '';
+    mensagemFinal = `${quem} foi reprovado.${motivo}`;
+  } else if (
+    (dto.tipoNotificacao === 'TROCA_MENTOR_APROVADA' ||
+      dto.tipoNotificacao === 'TROCA_MENTOR_REPROVADA') &&
+    dados.motivo
+  ) {
+    mensagemFinal = `${config.message} Motivo: ${dados.motivo}`;
+  }
+
   return {
     id: dto.notificacaoUuid || String(Math.random()),
     type: config.type,
     title: config.title,
-    message: config.message,
+    message: mensagemFinal,
     createdAt: dto.criadoEm || dto.dataEnvio || new Date().toISOString(),
     read: false,
     deepLink: config.deepLink,
@@ -159,6 +200,7 @@ export function NotificationsProvider({ children }) {
         items,
         loading,
         recarregar: carregarNotificacoes,
+        carregarNotificacoes,
         addNotification,
         markRead,
         markAllRead,
