@@ -12,6 +12,7 @@ import {
   Pressable,
   KeyboardAvoidingView,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { palette, useTheme, useThemeControls } from '../../theme';
@@ -28,9 +29,19 @@ const CATEGORIAS_INICIAIS = ['Hard Skill', 'Soft Skill', 'Marketing', 'Tecnologi
 export default function TagsScreen({ navigation }) {
   const [tags, setTags] = useState([]);
   const [categorias, setCategorias] = useState(CATEGORIAS_INICIAIS);
+  const [categoriasExcluidas, setCategoriasExcluidas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [busca, setBusca] = useState('');
+  const [filtroStatus, setFiltroStatus] = useState('TODAS');
+  const [filtroCategoria, setFiltroCategoria] = useState('TODAS');
+
+  const [modalCategoriaVisivel, setModalCategoriaVisivel] = useState(false);
+  const [buscaCategoriaModal, setBuscaCategoriaModal] = useState('');
+
+  const [modalTrocarCategoriaDetalhe, setModalTrocarCategoriaDetalhe] = useState(false);
+  const [criandoCatDetalhe, setCriandoCatDetalhe] = useState(false);
+  const [novaCatDetalheTexto, setNovaCatDetalheTexto] = useState('');
 
   const [modalGavetaVisivel, setModalGavetaVisivel] = useState(false);
   const [tagEmEdicao, setTagEmEdicao] = useState(null);
@@ -40,10 +51,7 @@ export default function TagsScreen({ navigation }) {
   const [novaCategoriaTexto, setNovaCategoriaTexto] = useState('');
 
   const [tagDetalheId, setTagDetalheId] = useState(null);
-
   const [modalRemocaoVisivel, setModalRemocaoVisivel] = useState(false);
-  const [tagSubstitutaId, setTagSubstitutaId] = useState('');
-  const [seletorSubstitutaAberto, setSeletorSubstitutaAberto] = useState(false);
 
   const tema = useTheme();
   const { modoEscuro } = useThemeControls();
@@ -59,12 +67,8 @@ export default function TagsScreen({ navigation }) {
     categoriaTitulo: modoEscuro ? '#A77BFF' : '#5000B7',
     chipFundo: tema.card || (modoEscuro ? '#21113F' : '#EFE6FF'),
     chipTexto: modoEscuro ? '#EFE6FF' : '#5000B7',
-    badgeFundo: modoEscuro ? '#3A0F8A' : '#FFFFFF',
-    badgeTexto: modoEscuro ? '#A77BFF' : '#5000B7',
-    chipSemUsoFundo: modoEscuro ? '#21113F' : '#FFF3DC',
-    chipSemUsoTexto: modoEscuro ? '#8E859E' : '#1E0A3C',
-    badgeSemUsoFundo: modoEscuro ? '#120726' : '#FFFFFF',
-    badgeSemUsoTexto: modoEscuro ? '#8E859E' : '#1E0A3C',
+    chipInativoFundo: modoEscuro ? '#1B0E33' : '#F4F1F8',
+    chipInativoTexto: modoEscuro ? '#8E859E' : '#6E6480',
     rodapeTexto: modoEscuro ? '#A77BFF' : '#1E0A3C',
     gavetaFundo: modoEscuro ? '#1B0B36' : '#FFFFFF',
     gavetaHandle: modoEscuro ? '#3A0F8A' : '#E2D6F8',
@@ -80,6 +84,7 @@ export default function TagsScreen({ navigation }) {
     alertaBorda: modoEscuro ? '#6E2236' : '#F5C2C2',
     botaoCancelarFundo: modoEscuro ? '#2A164F' : '#F2ECFC',
     botaoCancelarTexto: modoEscuro ? '#EFE6FF' : '#1E0A3C',
+    switchTrackOff: modoEscuro ? '#3A2463' : '#D9CEF0',
   };
 
   const carregarTags = useCallback(async () => {
@@ -89,16 +94,20 @@ export default function TagsScreen({ navigation }) {
       setTags(lista);
 
       const categoriasDoBanco = lista.map((t) => t.categoria).filter(Boolean);
-      setCategorias((atuais) => Array.from(new Set([...atuais, ...categoriasDoBanco])));
+      setCategorias((atuais) =>
+        Array.from(new Set([...atuais, ...categoriasDoBanco])).filter(
+          (c) => !categoriasExcluidas.includes(c)
+        )
+      );
     } catch (error) {
       Alert.alert(
         'Erro de conexão',
-        error.message || 'Não foi possível buscar as tags do servidor. Verifique se o Docker e o ngrok estão ativos.'
+        error.message || 'Não foi possível buscar as tags do servidor.'
       );
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [categoriasExcluidas]);
 
   useEffect(() => {
     carregarTags();
@@ -106,14 +115,92 @@ export default function TagsScreen({ navigation }) {
 
   const tagDetalhe = tags.find((t) => t.id === tagDetalheId) || null;
 
-  const tagsFiltradas = tags.filter((tag) =>
-    tag.nome.toLowerCase().includes(busca.toLowerCase())
-  );
+  const tagsFiltradas = tags.filter((tag) => {
+    const bateBusca = tag.nome.toLowerCase().includes(busca.toLowerCase());
+    const statusAtual = (tag.status || 'ATIVA').toUpperCase();
+    const bateStatus = filtroStatus === 'TODAS' || statusAtual === filtroStatus;
+    const bateCategoria =
+      filtroCategoria === 'TODAS' || tag.categoria === filtroCategoria;
+
+    return bateBusca && bateStatus && bateCategoria;
+  });
+
+  const abrirModalCategoria = () => {
+    setBuscaCategoriaModal('');
+    setModalCategoriaVisivel(true);
+  };
+
+  const handleExcluirCategoriaLocal = (cat) => {
+    const qtdTags = tags.filter((t) => t.categoria === cat).length;
+
+    if (qtdTags > 0) {
+      Alert.alert(
+        'Categoria em uso',
+        `A categoria "${cat}" possui ${qtdTags} ${qtdTags === 1 ? 'tag vinculada' : 'tags vinculadas'}. Mova ou remova as tags antes de excluir a categoria.`
+      );
+      return;
+    }
+
+    setCategorias((atuais) => atuais.filter((c) => c !== cat));
+    setCategoriasExcluidas((atuais) => Array.from(new Set([...atuais, cat])));
+
+    if (filtroCategoria === cat) {
+      setFiltroCategoria('TODAS');
+    }
+    if (categoriaSelecionada === cat) {
+      const restantes = categorias.filter((c) => c !== cat);
+      setCategoriaSelecionada(restantes[0] || '');
+    }
+  };
+
+  const handleTrocarCategoriaDaTagDetalhe = async (novaCat) => {
+    if (!tagDetalhe) return;
+    const categoriaLimpa = novaCat.trim();
+    if (!categoriaLimpa) return;
+
+    if (!categorias.some((c) => c.toLowerCase() === categoriaLimpa.toLowerCase())) {
+      setCategorias((atuais) => [...atuais, categoriaLimpa]);
+      setCategoriasExcluidas((atuais) => atuais.filter((c) => c !== categoriaLimpa));
+    }
+
+    if (tagDetalhe.categoria === categoriaLimpa) {
+      setModalTrocarCategoriaDetalhe(false);
+      setCriandoCatDetalhe(false);
+      setNovaCatDetalheTexto('');
+      return;
+    }
+
+    try {
+      setSalvando(true);
+      const payload = {
+        nome: tagDetalhe.nome,
+        categoria: categoriaLimpa,
+        status: tagDetalhe.status || 'ATIVA',
+      };
+      const atualizada = await atualizarTag(tagDetalhe.id, payload);
+      setTags((atuais) =>
+        atuais.map((t) =>
+          t.id === tagDetalhe.id
+            ? { ...t, ...atualizada, categoria: categoriaLimpa }
+            : t
+        )
+      );
+      setModalTrocarCategoriaDetalhe(false);
+      setCriandoCatDetalhe(false);
+      setNovaCatDetalheTexto('');
+    } catch (error) {
+      Alert.alert('Erro', error.message || 'Não foi possível alterar a categoria da tag.');
+    } finally {
+      setSalvando(false);
+    }
+  };
 
   const abrirGavetaNovaTag = () => {
     setTagEmEdicao(null);
     setNomeTag('');
-    setCategoriaSelecionada(categorias[0] || 'Hard Skill');
+    setCategoriaSelecionada(
+      filtroCategoria !== 'TODAS' ? filtroCategoria : categorias[0] || 'Hard Skill'
+    );
     setCriandoCategoria(false);
     setNovaCategoriaTexto('');
     setModalGavetaVisivel(true);
@@ -142,6 +229,7 @@ export default function TagsScreen({ navigation }) {
     } else {
       setCategorias([...categorias, trimmed]);
       setCategoriaSelecionada(trimmed);
+      setCategoriasExcluidas((atuais) => atuais.filter((c) => c !== trimmed));
     }
     setNovaCategoriaTexto('');
     setCriandoCategoria(false);
@@ -151,6 +239,10 @@ export default function TagsScreen({ navigation }) {
     const nomeLimpo = nomeTag.trim();
     if (!nomeLimpo) {
       Alert.alert('Campo obrigatório', 'Informe o nome da tag.');
+      return;
+    }
+    if (!categoriaSelecionada) {
+      Alert.alert('Campo obrigatório', 'Selecione ou crie uma categoria.');
       return;
     }
 
@@ -169,6 +261,7 @@ export default function TagsScreen({ navigation }) {
       const payload = {
         nome: nomeLimpo,
         categoria: categoriaSelecionada,
+        ...(tagEmEdicao ? { status: tagEmEdicao.status || 'ATIVA' } : {}),
       };
 
       if (tagEmEdicao) {
@@ -193,17 +286,28 @@ export default function TagsScreen({ navigation }) {
     }
   };
 
-  const abrirModalRemocao = () => {
-    if (!tagDetalhe) return;
-    const opcoesMesmaCategoria = tags.filter(
-      (t) => t.id !== tagDetalhe.id && t.categoria === tagDetalhe.categoria
-    );
-    const outrasOpcoes = tags.filter((t) => t.id !== tagDetalhe.id);
-    const padrao = opcoesMesmaCategoria[0] || outrasOpcoes[0];
+  const handleAlternarStatus = async (tag) => {
+    const statusAtual = (tag.status || 'ATIVA').toUpperCase();
+    const novoStatus = statusAtual === 'ATIVA' ? 'INATIVA' : 'ATIVA';
 
-    setTagSubstitutaId(tagDetalhe.mentoresCount > 0 && padrao ? padrao.id : '');
-    setSeletorSubstitutaAberto(false);
-    setModalRemocaoVisivel(true);
+    try {
+      setSalvando(true);
+      const payload = {
+        nome: tag.nome,
+        categoria: tag.categoria,
+        status: novoStatus,
+      };
+      const atualizada = await atualizarTag(tag.id, payload);
+      setTags((atuais) =>
+        atuais.map((t) =>
+          t.id === tag.id ? { ...t, ...atualizada, status: novoStatus } : t
+        )
+      );
+    } catch (error) {
+      Alert.alert('Erro', error.message || 'Não foi possível alterar o status da tag.');
+    } finally {
+      setSalvando(false);
+    }
   };
 
   const confirmarRemocao = async () => {
@@ -212,21 +316,7 @@ export default function TagsScreen({ navigation }) {
     try {
       setSalvando(true);
       await removerTag(tagDetalhe.id);
-
-      const atualizadas = tags
-        .filter((t) => t.id !== tagDetalhe.id)
-        .map((t) => {
-          if (tagSubstitutaId && t.id === tagSubstitutaId) {
-            return {
-              ...t,
-              mentoresCount: t.mentoresCount + tagDetalhe.mentoresCount,
-              matchesMes: t.matchesMes + tagDetalhe.matchesMes,
-            };
-          }
-          return t;
-        });
-
-      setTags(atualizadas);
+      setTags((atuais) => atuais.filter((t) => t.id !== tagDetalhe.id));
       setModalRemocaoVisivel(false);
       setTagDetalheId(null);
     } catch (error) {
@@ -236,18 +326,170 @@ export default function TagsScreen({ navigation }) {
     }
   };
 
-  const outrasTagsDisponiveis = tagDetalhe
-    ? tags.filter((t) => t.id !== tagDetalhe.id)
-    : [];
-  const tagSubstitutaSelecionada = outrasTagsDisponiveis.find(
-    (t) => t.id === tagSubstitutaId
-  );
+  function renderModalTrocarCategoriaDetalhe() {
+    if (!tagDetalhe) return null;
+
+    return (
+      <Modal
+        visible={modalTrocarCategoriaDetalhe}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!salvando) {
+            setModalTrocarCategoriaDetalhe(false);
+            setCriandoCatDetalhe(false);
+            setNovaCatDetalheTexto('');
+          }
+        }}
+      >
+        <View style={styles.modalCentralOverlay}>
+          <Pressable
+            style={styles.modalBackdrop}
+            onPress={() => {
+              if (!salvando) {
+                setModalTrocarCategoriaDetalhe(false);
+                setCriandoCatDetalhe(false);
+                setNovaCatDetalheTexto('');
+              }
+            }}
+          />
+
+          <View style={[styles.modalCategoriaCard, { backgroundColor: cores.gavetaFundo }]}>
+            <View style={styles.modalCategoriaHeader}>
+              <Text style={[styles.modalCategoriaTitulo, { color: cores.titulo }]}>
+                Alterar categoria
+              </Text>
+              <TouchableOpacity
+                disabled={salvando}
+                onPress={() => {
+                  setModalTrocarCategoriaDetalhe(false);
+                  setCriandoCatDetalhe(false);
+                  setNovaCatDetalheTexto('');
+                }}
+              >
+                <Ionicons name="close" size={22} color={cores.textoSecundario} />
+              </TouchableOpacity>
+            </View>
+
+            <Text
+              style={[
+                styles.subtituloTrocarCat,
+                { color: cores.textoSecundario },
+              ]}
+            >
+              Selecione a nova categoria para “{tagDetalhe.nome}”:
+            </Text>
+
+            <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+              {categorias.map((cat) => {
+                const selecionada = tagDetalhe.categoria === cat;
+                const qtdTags = tags.filter((t) => t.categoria === cat).length;
+
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    disabled={salvando}
+                    style={[
+                      styles.categoriaOptionRow,
+                      {
+                        backgroundColor: selecionada ? cores.chipFundo : 'transparent',
+                        paddingRight: 14,
+                      },
+                    ]}
+                    onPress={() => handleTrocarCategoriaDaTagDetalhe(cat)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.categoriaOptionLeft}>
+                      <Text
+                        style={[
+                          styles.categoriaOptionTexto,
+                          {
+                            color: selecionada ? cores.chipTexto : cores.titulo,
+                            fontWeight: selecionada ? '700' : '500',
+                          },
+                        ]}
+                      >
+                        {cat}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.categoriaOptionCount,
+                          { color: cores.textoSecundario },
+                        ]}
+                      >
+                        {qtdTags} {qtdTags === 1 ? 'tag' : 'tags'}
+                      </Text>
+                    </View>
+
+                    {selecionada && (
+                      <Ionicons name="checkmark-circle" size={20} color="#5000B7" />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <View
+              style={[styles.divisorModalCategoria, { backgroundColor: cores.buscaBorda }]}
+            />
+
+            {criandoCatDetalhe ? (
+              <View style={styles.novaCatModalRow}>
+                <TextInput
+                  style={[
+                    styles.novaCatModalInput,
+                    {
+                      backgroundColor: cores.inputFundo,
+                      borderColor: cores.inputBordaAtiva,
+                      color: cores.buscaTexto,
+                    },
+                  ]}
+                  placeholder="Nome da nova categoria..."
+                  placeholderTextColor={
+                    modoEscuro ? 'rgba(167, 123, 255, 0.5)' : 'rgba(30, 10, 60, 0.4)'
+                  }
+                  value={novaCatDetalheTexto}
+                  onChangeText={setNovaCatDetalheTexto}
+                  onSubmitEditing={() =>
+                    handleTrocarCategoriaDaTagDetalhe(novaCatDetalheTexto)
+                  }
+                  autoFocus
+                />
+                <TouchableOpacity
+                  style={styles.novaCatModalConfirmBtn}
+                  disabled={salvando}
+                  onPress={() => handleTrocarCategoriaDaTagDetalhe(novaCatDetalheTexto)}
+                >
+                  {salvando ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="checkmark" size={20} color="#FFFFFF" />
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[
+                  styles.botaoNovaCatModal,
+                  { borderColor: cores.chipNovaCatBorda },
+                ]}
+                onPress={() => setCriandoCatDetalhe(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="add" size={18} color={cores.chipTexto} />
+                <Text style={[styles.botaoNovaCatModalTexto, { color: cores.chipTexto }]}>
+                  Nova categoria
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </Modal>
+    );
+  }
 
   if (tagDetalhe) {
-    const excedenteMentores = Math.max(
-      0,
-      tagDetalhe.mentoresCount - (tagDetalhe.mentores?.length || 0)
-    );
+    const statusAtivo = (tagDetalhe.status || 'ATIVA').toUpperCase() === 'ATIVA';
 
     return (
       <View style={[styles.container, { backgroundColor: cores.fundo }]}>
@@ -258,119 +500,64 @@ export default function TagsScreen({ navigation }) {
 
         <ScrollView style={styles.corpo} contentContainerStyle={{ paddingBottom: 32 }}>
           <View style={styles.detalheTopoInfo}>
-            <View style={[styles.pilulaDestaque, { backgroundColor: cores.chipFundo }]}>
+            <TouchableOpacity
+              style={[
+                styles.pilulaDestaque,
+                {
+                  backgroundColor: cores.chipFundo,
+                  borderColor: cores.buscaBorda,
+                  borderWidth: 1,
+                },
+              ]}
+              onPress={() => {
+                setCriandoCatDetalhe(false);
+                setNovaCatDetalheTexto('');
+                setModalTrocarCategoriaDetalhe(true);
+              }}
+              activeOpacity={0.75}
+            >
               <Text style={[styles.pilulaDestaqueTexto, { color: cores.chipTexto }]}>
                 Categoria: {tagDetalhe.categoria}
               </Text>
-            </View>
+              <Ionicons name="chevron-down" size={16} color={cores.chipTexto} />
+            </TouchableOpacity>
           </View>
 
-          <View style={styles.metricasRow}>
-            <View
-              style={[
-                styles.metricaCard,
-                { backgroundColor: cores.cardFundo, borderColor: cores.cardBorda },
-              ]}
-            >
-              <Text style={[styles.metricaNumero, { color: cores.titulo }]}>
-                {tagDetalhe.mentoresCount}
-              </Text>
-              <Text style={[styles.metricaLabel, { color: cores.textoSecundario }]}>
-                Mentores
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.metricaCard,
-                { backgroundColor: cores.cardFundo, borderColor: cores.cardBorda },
-              ]}
-            >
-              <Text style={[styles.metricaNumero, { color: cores.titulo }]}>
-                {tagDetalhe.matchesMes}
-              </Text>
-              <Text style={[styles.metricaLabel, { color: cores.textoSecundario }]}>
-                Matches no mês
-              </Text>
-            </View>
-          </View>
-
-          <Text style={[styles.categoriaTitulo, { color: cores.categoriaTitulo }]}>
-            MENTORES COM ESTA TAG
-          </Text>
-
-          {tagDetalhe.mentoresCount === 0 ? (
-            <View
-              style={[
-                styles.mentoresCard,
-                {
-                  backgroundColor: cores.cardFundo,
-                  borderColor: cores.cardBorda,
-                  paddingVertical: 20,
-                  alignItems: 'center',
-                },
-              ]}
-            >
-              <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>
-                Nenhum mentor vinculado a esta tag ainda.
-              </Text>
-            </View>
-          ) : (
-            <View
-              style={[
-                styles.mentoresCard,
-                { backgroundColor: cores.cardFundo, borderColor: cores.cardBorda },
-              ]}
-            >
-              {(tagDetalhe.mentores || []).map((mentor, index) => {
-                const isLast = index === tagDetalhe.mentores.length - 1;
-                return (
+          <View
+            style={[
+              styles.infoCard,
+              { backgroundColor: cores.cardFundo, borderColor: cores.cardBorda },
+            ]}
+          >
+            <View style={styles.infoLinha}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <View style={styles.statusTituloRow}>
                   <View
-                    key={mentor.id}
                     style={[
-                      styles.mentorItem,
-                      !isLast && {
-                        borderBottomWidth: 1,
-                        borderBottomColor: cores.cardBorda,
-                      },
+                      styles.statusDot,
+                      { backgroundColor: statusAtivo ? '#38B764' : cores.alertaTexto },
                     ]}
-                  >
-                    <View style={styles.mentorInfo}>
-                      <View
-                        style={[
-                          styles.mentorAvatar,
-                          { backgroundColor: cores.chipFundo },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.mentorAvatarTexto,
-                            { color: cores.chipTexto },
-                          ]}
-                        >
-                          {mentor.iniciais}
-                        </Text>
-                      </View>
-                      <Text style={[styles.mentorNome, { color: cores.titulo }]}>
-                        {mentor.nome}
-                      </Text>
-                    </View>
+                  />
+                  <Text style={[styles.infoLabel, { color: cores.titulo }]}>
+                    {statusAtivo ? 'Ativa no catálogo' : 'Inativa no catálogo'}
+                  </Text>
+                </View>
+                <Text style={[styles.infoSublabel, { color: cores.textoSecundario }]}>
+                  {statusAtivo
+                    ? 'Visível para seleção nos perfis'
+                    : 'Oculta para novas seleções'}
+                </Text>
+              </View>
 
-                    {isLast && excedenteMentores > 0 && (
-                      <Text
-                        style={[
-                          styles.excedenteTexto,
-                          { color: cores.textoSecundario },
-                        ]}
-                      >
-                        +{excedenteMentores}
-                      </Text>
-                    )}
-                  </View>
-                );
-              })}
+              <Switch
+                value={statusAtivo}
+                onValueChange={() => handleAlternarStatus(tagDetalhe)}
+                disabled={salvando}
+                trackColor={{ false: cores.switchTrackOff, true: '#5000B7' }}
+                thumbColor="#FFFFFF"
+              />
             </View>
-          )}
+          </View>
         </ScrollView>
 
         <View style={[styles.rodapeDetalhe, { flexDirection: 'row', gap: 12 }]}>
@@ -401,7 +588,7 @@ export default function TagsScreen({ navigation }) {
                 backgroundColor: modoEscuro ? 'rgba(163, 45, 45, 0.14)' : '#FFF8F8',
               },
             ]}
-            onPress={abrirModalRemocao}
+            onPress={() => setModalRemocaoVisivel(true)}
             activeOpacity={0.8}
           >
             <Ionicons name="trash-outline" size={18} color={cores.alertaTexto} />
@@ -411,9 +598,190 @@ export default function TagsScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
+        {renderModalTrocarCategoriaDetalhe()}
         {renderModalGaveta()}
         {renderModalRemocao()}
       </View>
+    );
+  }
+
+  function renderModalCategoria() {
+    const categoriasFiltradasModal = categorias.filter((cat) =>
+      cat.toLowerCase().includes(buscaCategoriaModal.toLowerCase())
+    );
+    const todasSelecionada = filtroCategoria === 'TODAS';
+
+    return (
+      <Modal
+        visible={modalCategoriaVisivel}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalCategoriaVisivel(false)}
+      >
+        <View style={styles.modalCentralOverlay}>
+          <Pressable
+            style={styles.modalBackdrop}
+            onPress={() => setModalCategoriaVisivel(false)}
+          />
+
+          <View style={[styles.modalCategoriaCard, { backgroundColor: cores.gavetaFundo }]}>
+            <View style={styles.modalCategoriaHeader}>
+              <Text style={[styles.modalCategoriaTitulo, { color: cores.titulo }]}>
+                Filtrar por categoria
+              </Text>
+              <TouchableOpacity onPress={() => setModalCategoriaVisivel(false)}>
+                <Ionicons name="close" size={22} color={cores.textoSecundario} />
+              </TouchableOpacity>
+            </View>
+
+            {categorias.length > 5 && (
+              <View
+                style={[
+                  styles.buscaModalBox,
+                  { backgroundColor: cores.buscaFundo, borderColor: cores.buscaBorda },
+                ]}
+              >
+                <Ionicons
+                  name="search-outline"
+                  size={16}
+                  color={cores.buscaPlaceholder}
+                  style={{ marginRight: 8, opacity: 0.7 }}
+                />
+                <TextInput
+                  style={[styles.buscaModalInput, { color: cores.buscaTexto }]}
+                  placeholder="Buscar categoria..."
+                  placeholderTextColor={
+                    modoEscuro ? 'rgba(167, 123, 255, 0.55)' : 'rgba(30, 10, 60, 0.45)'
+                  }
+                  value={buscaCategoriaModal}
+                  onChangeText={setBuscaCategoriaModal}
+                />
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={[
+                styles.todasCategoriasDestaque,
+                {
+                  backgroundColor: todasSelecionada ? '#5000B7' : cores.chipFundo,
+                  borderColor: todasSelecionada ? '#5000B7' : cores.buscaBorda,
+                },
+              ]}
+              onPress={() => {
+                setFiltroCategoria('TODAS');
+                setModalCategoriaVisivel(false);
+              }}
+              activeOpacity={0.8}
+            >
+              <View style={styles.todasCategoriasLeft}>
+                <Ionicons
+                  name="apps-outline"
+                  size={18}
+                  color={todasSelecionada ? '#FFFFFF' : cores.chipTexto}
+                />
+                <View>
+                  <Text
+                    style={[
+                      styles.todasCategoriasTitulo,
+                      { color: todasSelecionada ? '#FFFFFF' : cores.chipTexto },
+                    ]}
+                  >
+                    Todas as categorias
+                  </Text>
+                  <Text
+                    style={[
+                      styles.todasCategoriasSub,
+                      {
+                        color: todasSelecionada
+                          ? 'rgba(255, 255, 255, 0.8)'
+                          : cores.textoSecundario,
+                      },
+                    ]}
+                  >
+                    Exibir catálogo completo ({tags.length} tags)
+                  </Text>
+                </View>
+              </View>
+
+              {todasSelecionada && (
+                <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+              )}
+            </TouchableOpacity>
+
+            <View
+              style={[styles.divisorModalCategoria, { backgroundColor: cores.buscaBorda }]}
+            />
+
+            <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+              {categoriasFiltradasModal.map((cat) => {
+                const selecionada = filtroCategoria === cat;
+                const qtdTags = tags.filter((t) => t.categoria === cat).length;
+
+                return (
+                  <View
+                    key={cat}
+                    style={[
+                      styles.categoriaOptionRow,
+                      {
+                        backgroundColor: selecionada ? cores.chipFundo : 'transparent',
+                      },
+                    ]}
+                  >
+                    <TouchableOpacity
+                      style={styles.categoriaOptionMainTouch}
+                      onPress={() => {
+                        setFiltroCategoria(cat);
+                        setModalCategoriaVisivel(false);
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <View style={styles.categoriaOptionLeft}>
+                        <Text
+                          style={[
+                            styles.categoriaOptionTexto,
+                            {
+                              color: selecionada ? cores.chipTexto : cores.titulo,
+                              fontWeight: selecionada ? '700' : '500',
+                            },
+                          ]}
+                        >
+                          {cat}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.categoriaOptionCount,
+                            { color: cores.textoSecundario },
+                          ]}
+                        >
+                          {qtdTags} {qtdTags === 1 ? 'tag' : 'tags'}
+                        </Text>
+                      </View>
+
+                      {selecionada && (
+                        <Ionicons name="checkmark-circle" size={20} color="#5000B7" />
+                      )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.botaoExcluirCategoria}
+                      onPress={() => handleExcluirCategoriaLocal(cat)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={17}
+                        color={qtdTags === 0 ? cores.alertaTexto : cores.textoSecundario}
+                        style={qtdTags > 0 ? { opacity: 0.45 } : undefined}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     );
   }
 
@@ -559,7 +927,6 @@ export default function TagsScreen({ navigation }) {
 
   function renderModalRemocao() {
     if (!tagDetalhe) return null;
-    const temMentores = tagDetalhe.mentoresCount > 0;
 
     return (
       <Modal
@@ -583,97 +950,9 @@ export default function TagsScreen({ navigation }) {
               Remover “{tagDetalhe.nome}”?
             </Text>
 
-            {temMentores ? (
-              <Text style={[styles.dialogSubtitulo, { color: cores.textoSecundario }]}>
-                <Text style={{ color: cores.alertaTexto, fontWeight: '700' }}>
-                  {tagDetalhe.mentoresCount}{' '}
-                  {tagDetalhe.mentoresCount === 1 ? 'mentor usa' : 'mentores usam'}
-                </Text>{' '}
-                esta tag e deixarão de aparecer no matchmaking para ela.
-              </Text>
-            ) : (
-              <Text style={[styles.dialogSubtitulo, { color: cores.textoSecundario }]}>
-                Nenhum mentor está usando esta tag no momento. Esta ação não pode ser desfeita.
-              </Text>
-            )}
-
-            {temMentores && outrasTagsDisponiveis.length > 0 && (
-              <View style={styles.substituirBloco}>
-                <Text style={[styles.labelCampo, { color: cores.categoriaTitulo }]}>
-                  SUBSTITUIR POR (OPCIONAL)
-                </Text>
-
-                <TouchableOpacity
-                  style={[
-                    styles.selectBox,
-                    {
-                      backgroundColor: cores.inputFundo,
-                      borderColor: cores.inputBorda,
-                    },
-                  ]}
-                  onPress={() => setSeletorSubstitutaAberto(!seletorSubstitutaAberto)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.selectTexto, { color: cores.titulo }]}>
-                    {tagSubstitutaSelecionada
-                      ? tagSubstitutaSelecionada.nome
-                      : 'Nenhuma (apenas remover)'}
-                  </Text>
-                  <Ionicons
-                    name={seletorSubstitutaAberto ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color={cores.textoSecundario}
-                  />
-                </TouchableOpacity>
-
-                {seletorSubstitutaAberto && (
-                  <View
-                    style={[
-                      styles.selectDropdown,
-                      {
-                        backgroundColor: cores.inputFundo,
-                        borderColor: cores.inputBorda,
-                      },
-                    ]}
-                  >
-                    <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled>
-                      <TouchableOpacity
-                        style={styles.selectOpcao}
-                        onPress={() => {
-                          setTagSubstitutaId('');
-                          setSeletorSubstitutaAberto(false);
-                        }}
-                      >
-                        <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>
-                          Nenhuma (apenas remover)
-                        </Text>
-                      </TouchableOpacity>
-
-                      {outrasTagsDisponiveis.map((opcao) => (
-                        <TouchableOpacity
-                          key={opcao.id}
-                          style={styles.selectOpcao}
-                          onPress={() => {
-                            setTagSubstitutaId(opcao.id);
-                            setSeletorSubstitutaAberto(false);
-                          }}
-                        >
-                          <Text
-                            style={{
-                              color: cores.titulo,
-                              fontSize: 14,
-                              fontWeight: opcao.id === tagSubstitutaId ? '700' : '400',
-                            }}
-                          >
-                            {opcao.nome}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-              </View>
-            )}
+            <Text style={[styles.dialogSubtitulo, { color: cores.textoSecundario }]}>
+              Esta tag deixará de ficar disponível no catálogo para seleção nos perfis. Caso queira apenas ocultá-la temporariamente, você pode inativá-la.
+            </Text>
 
             <View style={styles.dialogBotoesRow}>
               <TouchableOpacity
@@ -720,6 +999,8 @@ export default function TagsScreen({ navigation }) {
     );
   }
 
+  const temFiltroCategoria = filtroCategoria !== 'TODAS';
+
   return (
     <View style={[styles.container, { backgroundColor: cores.fundo }]}>
       <ScreenHeader
@@ -756,6 +1037,80 @@ export default function TagsScreen({ navigation }) {
           )}
         </View>
 
+        <View style={styles.filtrosBarraRow}>
+          <View style={styles.filtrosStatusGroup}>
+            {[
+              { id: 'TODAS', label: 'Todas' },
+              { id: 'ATIVA', label: 'Ativas' },
+              { id: 'INATIVA', label: 'Inativas' },
+            ].map((item) => {
+              const ativo = filtroStatus === item.id;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[
+                    styles.filtroPill,
+                    {
+                      backgroundColor: ativo ? '#5000B7' : cores.chipFundo,
+                    },
+                  ]}
+                  onPress={() => setFiltroStatus(item.id)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.filtroPillTexto,
+                      { color: ativo ? '#FFFFFF' : cores.chipTexto },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View
+            style={[
+              styles.dropdownCategoriaBtn,
+              {
+                backgroundColor: temFiltroCategoria ? '#5000B7' : cores.buscaFundo,
+                borderColor: temFiltroCategoria ? '#5000B7' : cores.buscaBorda,
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.dropdownCategoriaTouch}
+              onPress={abrirModalCategoria}
+              activeOpacity={0.8}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.dropdownCategoriaTexto,
+                  {
+                    color: temFiltroCategoria ? '#FFFFFF' : cores.chipTexto,
+                  },
+                ]}
+              >
+                {temFiltroCategoria ? filtroCategoria : 'Categoria'}
+              </Text>
+              {!temFiltroCategoria && (
+                <Ionicons name="chevron-down" size={14} color={cores.chipTexto} />
+              )}
+            </TouchableOpacity>
+
+            {temFiltroCategoria && (
+              <TouchableOpacity
+                onPress={() => setFiltroCategoria('TODAS')}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
+              >
+                <Ionicons name="close-circle" size={15} color="#FFFFFF" />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
         {carregando ? (
           <View style={styles.carregandoBox}>
             <ActivityIndicator size="large" color={palette.primaria || '#5000B7'} />
@@ -778,7 +1133,7 @@ export default function TagsScreen({ navigation }) {
 
                   <View style={styles.chipsWrapper}>
                     {tagsDaCategoria.map((tag) => {
-                      const semUso = tag.mentoresCount === 0;
+                      const inativa = (tag.status || 'ATIVA').toUpperCase() === 'INATIVA';
 
                       return (
                         <TouchableOpacity
@@ -786,8 +1141,8 @@ export default function TagsScreen({ navigation }) {
                           style={[
                             styles.chip,
                             {
-                              backgroundColor: semUso ? cores.chipSemUsoFundo : cores.chipFundo,
-                              opacity: modoEscuro && semUso ? 0.65 : 1,
+                              backgroundColor: inativa ? cores.chipInativoFundo : cores.chipFundo,
+                              opacity: inativa ? 0.72 : 1,
                             },
                           ]}
                           onPress={() => setTagDetalheId(tag.id)}
@@ -798,33 +1153,21 @@ export default function TagsScreen({ navigation }) {
                           <Text
                             style={[
                               styles.chipTexto,
-                              { color: semUso ? cores.chipSemUsoTexto : cores.chipTexto },
+                              { color: inativa ? cores.chipInativoTexto : cores.chipTexto },
                             ]}
                           >
                             {tag.nome}
                           </Text>
-
-                          <View
-                            style={[
-                              styles.contadorBadge,
-                              {
-                                backgroundColor: semUso
-                                  ? cores.badgeSemUsoFundo
-                                  : cores.badgeFundo,
-                              },
-                            ]}
-                          >
+                          {inativa && (
                             <Text
                               style={[
-                                styles.contadorTexto,
-                                {
-                                  color: semUso ? cores.badgeSemUsoTexto : cores.badgeTexto,
-                                },
+                                styles.tagInativaLabel,
+                                { color: cores.chipInativoTexto },
                               ]}
                             >
-                              {tag.mentoresCount}
+                              (inativa)
                             </Text>
-                          </View>
+                          )}
                         </TouchableOpacity>
                       );
                     })}
@@ -832,6 +1175,14 @@ export default function TagsScreen({ navigation }) {
                 </View>
               );
             })}
+
+            {tagsFiltradas.length === 0 && (
+              <View style={styles.vazioBox}>
+                <Text style={[styles.vazioTexto, { color: cores.textoSecundario }]}>
+                  Nenhuma tag encontrada para os filtros selecionados.
+                </Text>
+              </View>
+            )}
 
             <View style={styles.rodape}>
               <Text
@@ -857,6 +1208,7 @@ export default function TagsScreen({ navigation }) {
         <Text style={styles.fabTexto}>Nova</Text>
       </Pressable>
 
+      {renderModalCategoria()}
       {renderModalGaveta()}
     </View>
   );
@@ -868,7 +1220,7 @@ const styles = StyleSheet.create({
   },
   corpo: {
     flex: 1,
-    paddingTop: 18,
+    paddingTop: 14,
     paddingHorizontal: 20,
   },
   carregandoBox: {
@@ -885,9 +1237,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 12,
     paddingHorizontal: 14,
-    height: 44,
+    height: 42,
     borderWidth: 1.5,
-    marginBottom: 24,
+    marginBottom: 12,
   },
   iconeBusca: {
     marginRight: 10,
@@ -895,6 +1247,47 @@ const styles = StyleSheet.create({
   inputBusca: {
     flex: 1,
     fontSize: 15,
+  },
+  filtrosBarraRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 18,
+  },
+  filtrosStatusGroup: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  filtroPill: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+  },
+  filtroPillTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dropdownCategoriaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1.2,
+    maxWidth: 145,
+  },
+  dropdownCategoriaTouch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
+  dropdownCategoriaTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+    flexShrink: 1,
   },
   conteudo: {
     flex: 1,
@@ -917,26 +1310,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 8,
-    paddingLeft: 14,
-    paddingRight: 8,
+    paddingHorizontal: 14,
     borderRadius: 20,
-    gap: 8,
+    gap: 6,
   },
   chipTexto: {
     fontSize: 14,
     fontWeight: '500',
   },
-  contadorBadge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 6,
+  tagInativaLabel: {
+    fontSize: 11,
+    fontStyle: 'italic',
   },
-  contadorTexto: {
-    fontSize: 12,
-    fontWeight: 'bold',
+  vazioBox: {
+    paddingVertical: 40,
+    alignItems: 'center',
+  },
+  vazioTexto: {
+    fontSize: 14,
+    textAlign: 'center',
   },
   rodape: {
     marginTop: 8,
@@ -972,67 +1364,84 @@ const styles = StyleSheet.create({
     marginBottom: 22,
   },
   pilulaDestaque: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingVertical: 8,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     borderRadius: 20,
   },
   pilulaDestaqueTexto: {
     fontSize: 14,
     fontWeight: '600',
   },
-  metricasRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 26,
-  },
-  metricaCard: {
-    flex: 1,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    padding: 16,
-  },
-  metricaNumero: {
-    fontSize: 26,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  metricaLabel: {
+  subtituloTrocarCat: {
     fontSize: 13,
+    marginBottom: 14,
   },
-  mentoresCard: {
-    borderRadius: 16,
+  botaoNovaCatModal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+  },
+  botaoNovaCatModalTexto: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  novaCatModalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  novaCatModalInput: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
     borderWidth: 1.5,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
+    fontSize: 14,
   },
-  mentorItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-  },
-  mentorInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  mentorAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  novaCatModalConfirmBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#5000B7',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  mentorAvatarTexto: {
-    fontSize: 13,
-    fontWeight: 'bold',
+  infoCard: {
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 18,
+    marginBottom: 16,
   },
-  mentorNome: {
+  infoLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  statusTituloRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statusDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  infoLabel: {
     fontSize: 15,
-    fontWeight: '500',
-  },
-  excedenteTexto: {
-    fontSize: 14,
     fontWeight: '600',
+  },
+  infoSublabel: {
+    fontSize: 12,
+    marginTop: 4,
   },
   rodapeDetalhe: {
     paddingHorizontal: 20,
@@ -1051,6 +1460,93 @@ const styles = StyleSheet.create({
   textoBotaoRemover: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  modalCategoriaCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 24,
+    padding: 20,
+  },
+  modalCategoriaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalCategoriaTitulo: {
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  buscaModalBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1.2,
+    paddingHorizontal: 12,
+    height: 38,
+    marginBottom: 12,
+  },
+  buscaModalInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 0,
+  },
+  todasCategoriasDestaque: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1.2,
+  },
+  todasCategoriasLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  todasCategoriasTitulo: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  todasCategoriasSub: {
+    fontSize: 11,
+    marginTop: 1,
+  },
+  divisorModalCategoria: {
+    height: 1,
+    marginVertical: 12,
+  },
+  categoriaOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingLeft: 14,
+    paddingRight: 10,
+    borderRadius: 14,
+    marginBottom: 4,
+  },
+  categoriaOptionMainTouch: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingRight: 10,
+  },
+  categoriaOptionLeft: {
+    gap: 2,
+  },
+  categoriaOptionTexto: {
+    fontSize: 15,
+  },
+  categoriaOptionCount: {
+    fontSize: 12,
+  },
+  botaoExcluirCategoria: {
+    padding: 6,
+    borderRadius: 10,
   },
   modalOverlay: {
     flex: 1,
@@ -1196,34 +1692,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
-    marginBottom: 20,
-  },
-  substituirBloco: {
-    width: '100%',
     marginBottom: 22,
-  },
-  selectBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    paddingHorizontal: 14,
-  },
-  selectTexto: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  selectDropdown: {
-    marginTop: 6,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-  },
-  selectOpcao: {
-    paddingVertical: 11,
-    paddingHorizontal: 14,
   },
   dialogBotoesRow: {
     flexDirection: 'row',
