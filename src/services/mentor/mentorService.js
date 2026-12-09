@@ -5,14 +5,18 @@ import {
 } from '../../mocks/mentor/mentorshipsData';
 
 const USE_MOCK = false;
-const API_URL = 'https://fluffy-meme-q764p6rwqw4jcq9v-8085.app.github.dev';
+
+const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL ||
+  'https://uberhub-admin-service.onrender.com/api/v1'
+).replace(/\/+$/, '');
 
 let mockStore = [...MENTORS];
 let mockChangeRequests = [...CHANGE_REQUESTS];
 let mockExpiredMentorships = [...EXPIRED_MENTORSHIPS];
 
 const DEFAULT_HEADERS = {
-  'Accept': 'application/json',
+  Accept: 'application/json',
   'Content-Type': 'application/json',
 };
 
@@ -52,8 +56,10 @@ function mapMentorFromApi(dto) {
 function mapChangeRequestFromApi(dto) {
   return {
     id: String(dto.id),
+    solicitacaoUuid: dto.solicitacaoUuid || '',
+    mentoriaId: dto.mentoriaId != null ? String(dto.mentoriaId) : '',
     menteeName: dto.solicitanteNome || dto.mentoradoNome || 'Mentorado',
-    currentMentorName: dto.mentorAtualNome || 'Mentor Atual',
+    currentMentorName: dto.mentorAtualNome || dto.mentorNome || 'Mentor Atual',
     reason: dto.justificativa || 'Sem justificativa informada.',
     createdAt: dto.criadaEmOrigem || dto.criadoEm || '',
     status: dto.statusAdmin || dto.status || 'PENDENTE',
@@ -61,7 +67,18 @@ function mapChangeRequestFromApi(dto) {
   };
 }
 
-// Helper para simular atraso de rede nos mocks
+function mapExpiredMentorshipFromApi(dto) {
+  return {
+    id: String(dto.id),
+    mentoriaUuid: dto.mentoriaUuid || '',
+    menteeName: dto.mentoradoNome || dto.menteeName || 'Mentorado',
+    mentorName: dto.mentorNome || dto.mentorName || 'Mentor',
+    createdAt: dto.dataCriacaoOrigem || dto.criadoEm || '',
+    scheduledAt: dto.dataAgendada || null,
+    status: dto.status || 'EXPIRADA',
+  };
+}
+
 const mockDelay = (data) =>
   new Promise((resolve) => setTimeout(() => resolve(data), 150));
 
@@ -77,10 +94,36 @@ export const mentorService = {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      return data.map(mapMentorFromApi);
+      return Array.isArray(data) ? data.map(mapMentorFromApi) : [];
     } catch (error) {
-      console.warn('[mentorService] API indisponível em getMentors, usando mock:', error.message);
+      console.warn(
+        '[mentorService] API indisponível em getMentors, usando mock:',
+        error.message
+      );
       return mockDelay([...mockStore]);
+    }
+  },
+
+  // GET /admin/mentors/pending
+  async getPendingMentors() {
+    if (USE_MOCK) {
+      return mockDelay(mockStore.filter((m) => m.status === 'PENDENTE'));
+    }
+
+    try {
+      const response = await fetch(`${API_URL}/admin/mentors/pending`, {
+        method: 'GET',
+        headers: DEFAULT_HEADERS,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      return Array.isArray(data) ? data.map(mapMentorFromApi) : [];
+    } catch (error) {
+      console.warn(
+        '[mentorService] API indisponível em getPendingMentors, usando mock:',
+        error.message
+      );
+      return mockDelay(mockStore.filter((m) => m.status === 'PENDENTE'));
     }
   },
 
@@ -107,7 +150,10 @@ export const mentorService = {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.json();
     } catch (error) {
-      console.warn('[mentorService] API indisponível em approveMentor, atualizando mock:', error.message);
+      console.warn(
+        '[mentorService] API indisponível em approveMentor, atualizando mock:',
+        error.message
+      );
       return fallbackMock();
     }
   },
@@ -141,7 +187,10 @@ export const mentorService = {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.json();
     } catch (error) {
-      console.warn('[mentorService] API indisponível em rejectMentor, atualizando mock:', error.message);
+      console.warn(
+        '[mentorService] API indisponível em rejectMentor, atualizando mock:',
+        error.message
+      );
       return fallbackMock();
     }
   },
@@ -151,15 +200,21 @@ export const mentorService = {
     if (USE_MOCK) return mockDelay([...mockChangeRequests]);
 
     try {
-      const response = await fetch(`${API_URL}/admin/mentorships/change-requests`, {
-        method: 'GET',
-        headers: DEFAULT_HEADERS,
-      });
+      const response = await fetch(
+        `${API_URL}/admin/mentorships/change-requests`,
+        {
+          method: 'GET',
+          headers: DEFAULT_HEADERS,
+        }
+      );
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      return data.map(mapChangeRequestFromApi);
+      return Array.isArray(data) ? data.map(mapChangeRequestFromApi) : [];
     } catch (error) {
-      console.warn('[mentorService] API indisponível em getChangeRequests, usando mock:', error.message);
+      console.warn(
+        '[mentorService] API indisponível em getChangeRequests, usando mock:',
+        error.message
+      );
       return mockDelay([...mockChangeRequests]);
     }
   },
@@ -188,12 +243,15 @@ export const mentorService = {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.json();
     } catch (error) {
-      console.warn('[mentorService] API indisponível em handleChangeRequest, atualizando mock:', error.message);
+      console.warn(
+        '[mentorService] API indisponível em handleChangeRequest, atualizando mock:',
+        error.message
+      );
       return fallbackMock();
     }
   },
 
-  // Mentorias Expiradas (> 7 dias sem agendamento)
+  // GET /admin/mentorships/expired (Mentorias Expiradas > 7 dias sem agendamento)
   async getExpiredMentorships() {
     if (USE_MOCK) return mockDelay([...mockExpiredMentorships]);
 
@@ -202,10 +260,19 @@ export const mentorService = {
         method: 'GET',
         headers: DEFAULT_HEADERS,
       });
+
+      if (response.status === 404) {
+        return mockDelay([...mockExpiredMentorships]);
+      }
+
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.json();
+      const data = await response.json();
+      return Array.isArray(data) ? data.map(mapExpiredMentorshipFromApi) : [];
     } catch (error) {
-      console.warn('[mentorService] API indisponível em getExpiredMentorships, usando mock:', error.message);
+      console.warn(
+        '[mentorService] API indisponível em getExpiredMentorships, usando mock:',
+        error.message
+      );
       return mockDelay([...mockExpiredMentorships]);
     }
   },

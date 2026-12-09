@@ -8,7 +8,9 @@ import { formatarValor, formatarMeta, formatarVariacao, variacaoPositiva } from 
 // Card de uma métrica na tela de Analytics.
 export default function MetricCard({ metrica, dado, link, onLink }) {
   const tema = useTheme();
-  const positiva = variacaoPositiva(dado.variacao, metrica);
+  // O back-end ainda não manda variação nem histórico: sem eles, o selo e as barras somem.
+  const temVariacao = dado.variacao != null;
+  const positiva = temVariacao && variacaoPositiva(dado.variacao, metrica);
 
   return (
     <View style={[styles.card, { backgroundColor: tema.card }]}>
@@ -21,7 +23,9 @@ export default function MetricCard({ metrica, dado, link, onLink }) {
         <View style={{ flex: 1 }}>
           <View style={styles.valorLinha}>
             <Text style={[styles.valor, { color: tema.primaria }]}>{formatarValor(dado.valor, metrica.formato)}</Text>
-            <Pill texto={formatarVariacao(dado.variacao, metrica.formato)} tipo={positiva ? 'sucesso' : 'perigo'} />
+            {temVariacao ? (
+              <Pill texto={formatarVariacao(dado.variacao, metrica.formato)} tipo={positiva ? 'sucesso' : 'perigo'} />
+            ) : null}
           </View>
           <Text style={{ color: tema.textoSuave, fontSize: 12, marginTop: 2 }}>{metrica.descricao}</Text>
         </View>
