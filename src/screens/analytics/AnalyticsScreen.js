@@ -3,6 +3,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from '../../theme';
 import AppHeader from '../../components/common/AppHeader';
 import MetricCard from '../../components/analytics/MetricCard';
+import EventosRecentes from '../../components/analytics/EventosRecentes';
 import { Carregando, Erro } from '../../components/common/Estados';
 import { buscarDashboard } from '../../services/dashboardService';
 import { METRICAS } from '../../utils/metrics';
@@ -27,7 +28,7 @@ export default function AnalyticsScreen({ navigation }) {
     setErro(null);
     try {
       const dados = await buscarDashboard({ periodo: p });
-      setAnalytics(dados.analytics);
+      setAnalytics(dados?.analytics ?? null);
     } catch (e) {
       setErro(e.message);
     } finally {
@@ -66,26 +67,37 @@ export default function AnalyticsScreen({ navigation }) {
         </View>
       </AppHeader>
 
-      {carregando && !analytics ? (
-        <Carregando />
-      ) : erro ? (
-        <Erro mensagem={erro} onTentarDeNovo={() => carregar()} />
-      ) : (
-        <ScrollView contentContainerStyle={[styles.lista, carregando && { opacity: 0.5 }]}>
-          {METRICAS.map((m) =>
-            analytics.metricas[m.chave] ? (
-              <MetricCard
-                key={m.chave}
-                metrica={m}
-                dado={analytics.metricas[m.chave]}
-                link={m.chave === 'taxaNoShow' ? 'Ver usuários com no-show' : undefined}
-                onLink={verNoShow}
-              />
-            ) : null
-          )}
-          <Text style={{ color: tema.textoSuave, fontSize: 11, textAlign: 'center' }}>{analytics.rotuloHistorico}</Text>
-        </ScrollView>
-      )}
+      <ScrollView contentContainerStyle={styles.lista}>
+        {carregando && !analytics ? (
+          <Carregando />
+        ) : erro ? (
+          <Erro mensagem={erro} onTentarDeNovo={() => carregar()} />
+        ) : analytics?.metricas ? (
+          <View style={[{ gap: 10 }, carregando && { opacity: 0.5 }]}>
+            {METRICAS.map((m) =>
+              analytics.metricas[m.chave] ? (
+                <MetricCard
+                  key={m.chave}
+                  metrica={m}
+                  dado={analytics.metricas[m.chave]}
+                  link={m.chave === 'taxaNoShow' ? 'Ver usuários com no-show' : undefined}
+                  onLink={verNoShow}
+                />
+              ) : null
+            )}
+            {analytics.rotuloHistorico ? (
+              <Text style={{ color: tema.textoSuave, fontSize: 11, textAlign: 'center' }}>{analytics.rotuloHistorico}</Text>
+            ) : null}
+          </View>
+        ) : (
+          <Text style={{ color: tema.textoSuave, fontSize: 13, textAlign: 'center' }}>
+            Métricas do período ainda não disponíveis no back-end.
+          </Text>
+        )}
+
+        {/* Carrega à parte: aparece mesmo se as métricas falharem. */}
+        <EventosRecentes />
+      </ScrollView>
     </View>
   );
 }
