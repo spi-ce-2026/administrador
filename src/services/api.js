@@ -9,7 +9,7 @@ export const dashboardService = {
 
 // Enquanto USE_MOCK = true, os services usam os dados de src/mocks.
 // Troque para false quando o back-end estiver pronto.
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 // Reexporta o cliente autenticado para os services importarem daqui.
 // Atenção: é axios — parâmetros vão em { params } e a resposta vem em .data.
